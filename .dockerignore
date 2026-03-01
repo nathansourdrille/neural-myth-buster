@@ -1,0 +1,31 @@
+# Version control
+.git
+.gitignore
+
+# Python caches
+__pycache__
+*.pyc
+*.pyo
+.ruff_cache
+
+# Virtual environments
+.venv
+venv
+
+# IDE / editor
+.vscode
+.idea
+*.swp
+
+# Project dirs not needed in the image
+CodeExterne/
+Design/
+src/interface/
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Docs
+README.md
+*.md
