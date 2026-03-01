@@ -1,0 +1,66 @@
+@startuml connexion
+
+actor Utilisateur as user
+boundary Client as ihm
+' control Server as serv
+entity NeuralNetwork as net
+entity Neuron as n
+
+== Lancement d'une itération ==
+
+user -> ihm : Lancement de l'itération
+activate ihm #bbd0ffff
+ihm -> net : NeuralNetwork.iteration(inputs)\n//inputs = (X, label)//
+activate net #016b24
+
+loop Pour chaque Neuron
+    net -> n : Neuron.forward(X)
+    activate n #ffe1bbff
+    n -> net : //y, w//
+    deactivate n
+
+    net -> net : NeuronNetwork.loss_function.forward(y, label)
+end
+
+net -> ihm : //norm_loss, w_neurons//
+deactivate net
+
+ihm -->> user : Afficher **Label** et **Loss** (norm_loss)
+
+deactivate ihm
+
+== ==
+
+== Sélection d'un Neuron ==
+
+user -> ihm : Sélection du Neuron //i//
+activate ihm #851818
+ihm -->> user : Afficher poids du Neuron //i//
+
+opt show_gradients == **True**
+    ihm -> net : NeuralNetwork.loss_funcion.backward()\nNeuralNetwork.hidden.get_neuron(i)
+    activate net #016b24
+    net -> ihm : //dL_dy, neuron//
+    deactivate net
+    ihm -> n : neuron.backward(dL_dy)
+    activate n #ffe1bbff
+    n -> ihm : //dX, dw//
+    deactivate n
+
+    ihm -->> user : Afficher gradients
+    deactivate ihm
+end
+==  ==
+== Modification des poids d'un Neuron ==
+
+user -> ihm : Modification poids Neuron //i// de //e//
+activate ihm #851818
+ihm -> n : patch_w(e)
+activate n #ffe1bbff
+n --> ihm
+deactivate n
+ihm --> user
+deactivate ihm
+
+== ==
+@enduml

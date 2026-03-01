@@ -1,0 +1,71 @@
+@startuml NMB_Architecture
+
+
+' --- Classes de base ---
+
+package fonctions {
+    class Activation {
+        + forward(y: Array) : Array
+        + backward(dout: Vecteur): Vecteur
+    }
+
+    class Loss {
+        + forward(y: Array, y_th: Array, epsilon: float): float
+        + backward(): Vecteur
+    }
+}
+
+package network {
+    class Neuron {
+        - poids_w: Vecteur
+        - dw: Vecteur
+        - bias: float
+        - db: Vecteur
+        + activation : Activation
+        + forward(X: Array): Array
+        + backward(dout: Vecteur): (Vecteur, Vecteur)
+        + patch_poids(e: float): void
+        + {abstract} patch_bias(e: float): void
+    }
+
+    ' --- Classe conteneur ---
+    class NeuralLayer {
+    - neurons: list[Neurons]
+    - activation : Activation
+    + add_neuron(b: float): void
+    + remove_neuron(n: int): void
+    + get_neuron(i : int)
+    }
+
+    class NeuralNetwork {
+        + hidden : NeuralLayer
+        - loss_function : Loss
+        - loss : Vecteur
+        - loss_history: list[float]
+        + iteration(inputs: (Array, Array)): void
+        + get_norm_loss()
+        {abstract} add_layer(activation : Activation): void
+        {abstract} remove_layer(n: int): void
+    }
+
+    NeuralLayer "0..*" --* "1" NeuralNetwork
+    Neuron "0..*" --* "1" NeuralLayer
+}
+' --- Relations ---
+
+' Agrégation (losange vide)
+' ClasseConteneur o-- "0..*" ClasseAgrégée
+
+' --- Notes ---
+
+
+note left of Neuron::forward
+    Callable function
+end note
+
+note left of Neuron::patch
+    Adding <i>e</i> to the weight or the bias>
+end note
+
+
+@enduml
