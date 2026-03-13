@@ -24,8 +24,8 @@ package network {
         + activation : Activation
         + forward(X: Array): Array
         + backward(dout: Vecteur): (Vecteur, Vecteur)
-        + patch_poids(e: float): void
-        + {abstract} patch_bias(e: float): void
+        + set_poids(w: float): void
+        + {abstract} set_bias(b: float): void
     }
 
     ' --- Classe conteneur ---
