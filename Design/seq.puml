@@ -1,4 +1,4 @@
-@startuml connexion
+@startuml iteration_NN
 
 actor Utilisateur as user
 boundary Client as ihm
