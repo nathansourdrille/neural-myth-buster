@@ -1,49 +1,45 @@
 -i https://pypi.org/simple
-numpy==2.4.2; python_version >= '3.11'
-pyqt6==6.10.2; python_version >= '3.9'
+
+numpy==2.4.3
+pandas==3.0.1
+matplotlib==3.10.8
+contourpy==1.3.3
+cycler==0.12.1
+fonttools==4.62.1
+kiwisolver==1.5.0
+narwhals==2.18.0
+pyqt6==6.10.2
 pyqt6-qt6==6.10.2
-pyqt6-sip==13.11.0; python_version >= '3.10'
--i https://pypi.org/simple
-blinker==1.9.0; python_version >= '3.9'
-certifi==2026.2.25; python_version >= '3.7'
-charset-normalizer==3.4.5; python_version >= '3.7'
-click==8.3.1; python_version >= '3.10'
-contourpy==1.3.3; python_version >= '3.11'
-customtkinter==5.2.2; python_version >= '3.7'
-cycler==0.12.1; python_version >= '3.8'
-darkdetect==0.8.0; python_version >= '3.6'
-dash==4.0.0; python_version >= '3.8'
-dash-bootstrap-components==2.0.4; python_version >= '3.9'
-flask==3.1.3; python_version >= '3.9'
-fonttools==4.62.1; python_version >= '3.10'
-idna==3.11; python_version >= '3.8'
-importlib-metadata==8.7.1; python_version >= '3.9'
-iniconfig==2.3.0; python_version >= '3.10'
-itsdangerous==2.2.0; python_version >= '3.8'
-jinja2==3.1.6; python_version >= '3.7'
-kiwisolver==1.5.0; python_version >= '3.10'
-markupsafe==3.0.3; python_version >= '3.9'
-matplotlib==3.10.8; python_version >= '3.10'
-narwhals==2.18.0; python_version >= '3.9'
-nest-asyncio==1.6.0; python_version >= '3.5'
-numpy==2.4.3; python_version >= '3.11'
-packaging==26.0; python_version >= '3.8'
-pandas==3.0.1; python_version >= '3.11'
-pillow==12.1.1; python_version >= '3.10'
-plotly==6.6.0; python_version >= '3.8'
-pluggy==1.6.0; python_version >= '3.9'
-pygments==2.19.2; python_version >= '3.8'
-pyparsing==3.3.2; python_version >= '3.9'
-pyqt6==6.10.2; python_version >= '3.9'
-pyqt6-qt6==6.10.2
-pyqt6-sip==13.11.1; python_version >= '3.10'
-pytest==9.0.2; python_version >= '3.10'
-python-dateutil==2.9.0.post0; python_version >= '2.7' and python_version not in '3.0, 3.1, 3.2, 3.3'
-requests==2.32.5; python_version >= '3.9'
-retrying==1.4.2; python_version >= '3.6'
-setuptools==82.0.1; python_version >= '3.9'
-six==1.17.0; python_version >= '2.7' and python_version not in '3.0, 3.1, 3.2, 3.3'
-typing-extensions==4.15.0; python_version >= '3.9'
-urllib3==2.6.3; python_version >= '3.9'
-werkzeug==3.1.6; python_version >= '3.9'
-zipp==3.23.0; python_version >= '3.9'
+pyqt6-sip==13.11.1
+customtkinter==5.2.2
+darkdetect==0.8.0
+dash==4.0.0
+dash-bootstrap-components==2.0.4
+flask==3.1.3
+plotly==6.6.0
+werkzeug==3.1.6
+jinja2==3.1.6
+markupsafe==3.0.3
+blinker==1.9.0
+itsdangerous==2.2.0
+requests==2.32.5
+urllib3==2.6.3
+certifi==2026.2.25
+charset-normalizer==3.4.5
+idna==3.11
+click==8.3.1
+pillow==12.1.1
+python-dateutil==2.9.0.post0
+six==1.17.0
+retrying==1.4.2
+nest-asyncio==1.6.0
+pytest==9.0.2
+iniconfig==2.3.0
+pluggy==1.6.0
+packaging==26.0
+pygments==2.19.2
+pyparsing==3.3.2
+setuptools==82.0.1
+typing-extensions==4.15.0
+importlib-metadata==8.7.1
+zipp==3.23.0
