@@ -53,19 +53,23 @@ def _simulate_iteration(state: dict):
     history.append(state["norm_loss"])
     state["loss_history"] = history[-40:]
 
+
+# TODO faire une itération (prediction + loss + historique)
 def _run_iteration(state: dict)->str:
-    mlp = get_mlp()
+    # print("Running iteration")
+    # mlp = get_mlp()
+    # print(mlp.to_dict())
+    # # if mlp is None:
+    # #     return "No network configured"
 
-    if mlp is None:
-        return "No network configured"
+    # X = [[0, 1], [1, 0]]
+    # res = requests.post("http://127.0.0.1:8000/network/predict", json={"X" : X})
+    # print(res.json()["predictions"])
 
-    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-    y = np.array([[0], [1], [1], [0]])
 
-    # lr = state.get("learning_rate", 0.1)
+    # # lr = state.get("learning_rate", 0.1)
 
-    res = requests.post("http://localhost:8000", json={"X" : X})
-    print(res)
+    # # print(res)
     return
 
 
@@ -251,7 +255,7 @@ def register_callbacks(app):
         # Run an iteration
         if isinstance(triggered_id, str) and triggered_id in {"btn-play", "auto-interval"}:
             # _simulate_iteration(state)
-            _run_iteration()
+            _run_iteration(state)
             toast_message = "Itération exécutée"
 
         # Select a neuron on the graph

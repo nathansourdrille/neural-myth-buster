@@ -156,23 +156,23 @@ def create_network(body: NetworkCreate):
 
     mlp = MultiLayerPerceptron(dense_layers)
     set_mlp(mlp)
-    # return {
-    #     "status": "success",
-    #     "network": mlp.to_dict()
-    # }
-
-
-@app.get("/network", tags=["network"], response_model=NetworkResponse)
-def get_network():
-    """Return the current MLP architecture with its weights."""
-    mlp = get_mlp()
-
-    if mlp is None:
-        raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
     return {
         "status": "success",
-        "network": mlp.to_dict(),
+        "network": mlp.to_dict()
     }
+
+
+# @app.get("/network", tags=["network"], response_model=NetworkResponse)
+# def get_network():
+#     """Return the current MLP architecture with its weights."""
+#     mlp = get_mlp()
+
+#     if mlp is None:
+#         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
+#     return {
+#         "status": "success",
+#         "network": mlp.to_dict(),
+#     }
 
 
 @app.patch("/network/weights", tags=["network"], response_model=LayerUpdateResponse)
@@ -269,6 +269,7 @@ def predict(body: PredictRequest):
     Example body:
         {"X": [[0, 1], [1, 0]]}
     """
+    print(body)
     mlp = get_mlp()
 
     if mlp is None:
