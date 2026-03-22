@@ -212,11 +212,14 @@ class TestDenseLayerVectorized:
         """to_dict() must contain 'activation', 'weights', 'biases' keys."""
         layer = DenseLayerVectorized(n_in=3, n_out=2, activation=Sigmoid())
         d = layer.to_dict()
-        assert set(d.keys()) == {"activation", "weights", "biases"}
+        assert set(d.keys()) == {"activation", "neurons"}
         assert d["activation"] == "Sigmoid"
-        assert len(d["weights"]) == 3     # n_in rows
-        assert len(d["weights"][0]) == 2  # n_out cols
-        assert len(d["biases"]) == 2      # n_out
+        assert set(d["neurons"][0].keys()) == {"id", "weights", "biase", "gradient"}
+        assert len(d["neurons"]) == 2  # n_out
+        n = d["neurons"][0]
+        assert len(n["weights"]) == 3     # n_in rows
+        assert n["biase"] == 0.0      # n_out
+        assert n["gradient"] == None
 
     def test_custom_scale(self):
         """Weights with scale=0.01 should be much smaller than scale=1.0."""
@@ -272,8 +275,7 @@ class TestMultiLayerPerceptron:
         assert len(d["layers"]) == 2
         for layer_d in d["layers"]:
             assert "activation" in layer_d
-            assert "weights" in layer_d
-            assert "biases" in layer_d
+            assert "neurons" in layer_d
 
     def test_train_step_records_loss(self, simple_mlp):
         """train_step should append one value to loss_history."""

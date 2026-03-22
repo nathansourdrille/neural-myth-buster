@@ -2,13 +2,17 @@
 
 import json
 import random
+import numpy as np
+import requests
+
 from datetime import datetime
 
 import plotly.graph_objects as go
 from dash import ALL, Input, Output, State, callback_context, html
 
-from web_components import make_loss_badge, make_weight_row
-from web_network import build_network_figure
+from src.interface.web_components import make_loss_badge, make_weight_row
+from src.interface.web_network import build_network_figure
+from src.backend.state_manager import get_mlp
 
 
 def _now_hms() -> str:
@@ -49,6 +53,21 @@ def _simulate_iteration(state: dict):
     history.append(state["norm_loss"])
     state["loss_history"] = history[-40:]
 
+def _run_iteration(state: dict)->str:
+    mlp = get_mlp()
+
+    if mlp is None:
+        return "No network configured"
+
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    y = np.array([[0], [1], [1], [0]])
+
+    # lr = state.get("learning_rate", 0.1)
+
+    res = requests.post("http://localhost:8000", json={"X" : X})
+    print(res)
+    return
+
 
 def _loss_history_figure(state: dict) -> go.Figure:
     return go.Figure(
@@ -70,6 +89,79 @@ def _loss_history_figure(state: dict) -> go.Figure:
         ),
     )
 
+def _select_neuron(state:dict, click_data:dict)->tuple[list[dict], int, int, str]:
+    pts = click_data.get("points", [])
+    if pts and pts[0].get("customdata") is not None:
+        cd = pts[0]["customdata"]
+        if isinstance(cd, dict) and "layer" in cd and "neuron" in cd:
+            try:
+                layer_idx = int(cd.get("layer", 0))
+                neuron_idx = int(cd.get("neuron", 0))
+                state["selected_layer"] = layer_idx
+                state["selected_neuron"] = neuron_idx
+                layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+                toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
+            except (TypeError, ValueError):
+                pass
+        elif isinstance(cd, int):
+            state["selected_layer"] = 0
+            state["selected_neuron"] = cd
+            layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+            toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
+
+        return layers, selected_layer_idx, selected_neuron_idx, toast_message
+
+
+def _reset(state: dict)->str:
+    state["loss"] = 0.003746
+    state["norm_loss"] = 0.003746
+    state["label"] = 1
+    state["loss_history"] = [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004]
+    return "État réinitialisé"
+
+# TODO ajouter le pacth des poids
+def _change_weight(state:dict, trigger, weight_inputs:list[float])->str:
+    try:
+        trigger_prop = trigger.split(".")[-1]
+        trigger_id = json.loads(trigger.split(".")[0])
+        btn_type = trigger_id.get("type")
+        weight_idx = int(trigger_id.get("index", -1))
+
+        layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+        selected_neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
+        neuron_weights = selected_neuron.get("weights", [])
+
+        if 0 <= weight_idx < len(neuron_weights):
+            if btn_type == "btn-plus" and trigger_prop == "n_clicks":
+                neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 2)
+                toast_message = f"w{weight_idx} augmenté"
+            elif btn_type == "btn-minus" and trigger_prop == "n_clicks":
+                neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 2)
+                toast_message = f"w{weight_idx} diminué"
+            elif btn_type == "weight-input" and trigger_prop == "value":
+                raw_value = None
+                if isinstance(weight_inputs, list) and weight_idx < len(weight_inputs):
+                    raw_value = weight_inputs[weight_idx]
+                if raw_value is not None:
+                    neuron_weights[weight_idx] = round(float(raw_value), 2)
+                    toast_message = f"w{weight_idx} édité"
+    except (TypeError, ValueError, json.JSONDecodeError):
+        pass
+    return toast_message
+
+def _display_gradient(condition:bool, gradient):
+    if condition:
+        direction = "tourner +" if gradient > 0 else "tourner −"
+        grad_html = html.Div(
+            [
+                html.Span(f"∇ = {gradient:.4f}", style={"color": "#3498db" if gradient > 0 else "#e74c3c"}),
+                html.Br(),
+                html.Span(direction, style={"color": "#888"}),
+            ]
+        )
+    else:
+        grad_html = html.Span("Activer le gradient\npour voir les indications.", style={"color": "#555"})
+    return grad_html
 
 def register_callbacks(app):
     @app.callback(
@@ -147,89 +239,44 @@ def register_callbacks(app):
         toast_message = "Prêt"
         toast_class = "feedback-toast"
 
+        # Activation automatic mode
         if isinstance(triggered_id, str) and triggered_id == "btn-auto":
             state["auto_run"] = not state.get("auto_run", False)
             toast_message = "Auto-run activé" if state["auto_run"] else "Auto-run désactivé"
 
+        # Reset the loss history
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
-            state["loss"] = 0.003746
-            state["norm_loss"] = 0.003746
-            state["label"] = 1
-            state["loss_history"] = [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004]
-            toast_message = "État réinitialisé"
+            toast_message = _reset(state)
 
+        # Run an iteration
         if isinstance(triggered_id, str) and triggered_id in {"btn-play", "auto-interval"}:
-            _simulate_iteration(state)
+            # _simulate_iteration(state)
+            _run_iteration()
             toast_message = "Itération exécutée"
 
+        # Select a neuron on the graph
         if "network-graph.clickData" in trigger and click_data:
-            pts = click_data.get("points", [])
-            if pts and pts[0].get("customdata") is not None:
-                cd = pts[0]["customdata"]
-                if isinstance(cd, dict) and "layer" in cd and "neuron" in cd:
-                    try:
-                        layer_idx = int(cd.get("layer", 0))
-                        neuron_idx = int(cd.get("neuron", 0))
-                        state["selected_layer"] = layer_idx
-                        state["selected_neuron"] = neuron_idx
-                        layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-                        toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
-                    except (TypeError, ValueError):
-                        pass
-                elif isinstance(cd, int):
-                    state["selected_layer"] = 0
-                    state["selected_neuron"] = cd
-                    layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-                    toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
+            layers,
+            selected_layer_idx,
+            selected_neuron_idx,
+            toast_message = _select_neuron(state, click_data)
 
+        # Patch a weight of a selected neuron
         if trigger.startswith("{"):
-            try:
-                trigger_prop = trigger.split(".")[-1]
-                trigger_id = json.loads(trigger.split(".")[0])
-                btn_type = trigger_id.get("type")
-                weight_idx = int(trigger_id.get("index", -1))
+            toast_message = _change_weight(state, trigger, weight_inputs)
 
-                layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-                selected_neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
-                neuron_weights = selected_neuron.get("weights", [])
-
-                if 0 <= weight_idx < len(neuron_weights):
-                    if btn_type == "btn-plus" and trigger_prop == "n_clicks":
-                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 2)
-                        toast_message = f"w{weight_idx} augmenté"
-                    elif btn_type == "btn-minus" and trigger_prop == "n_clicks":
-                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 2)
-                        toast_message = f"w{weight_idx} diminué"
-                    elif btn_type == "weight-input" and trigger_prop == "value":
-                        raw_value = None
-                        if isinstance(weight_inputs, list) and weight_idx < len(weight_inputs):
-                            raw_value = weight_inputs[weight_idx]
-                        if raw_value is not None:
-                            neuron_weights[weight_idx] = round(float(raw_value), 2)
-                            toast_message = f"w{weight_idx} édité"
-            except (TypeError, ValueError, json.JSONDecodeError):
-                pass
 
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
         neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
         weights = neuron.get("weights", [])
         gradient = neuron.get("gradient")
-        show_grad = state.get("show_gradient", False)
+        show_grad = state.get("show_gradient")
 
         weight_rows = [make_weight_row(i, w, gradient, show_grad) for i, w in enumerate(weights)]
         loss_badge = make_loss_badge(state["norm_loss"])
 
-        if show_grad and gradient is not None:
-            direction = "tourner +" if gradient > 0 else "tourner −"
-            grad_html = html.Div(
-                [
-                    html.Span(f"∇ = {gradient:.4f}", style={"color": "#3498db" if gradient > 0 else "#e74c3c"}),
-                    html.Br(),
-                    html.Span(direction, style={"color": "#888"}),
-                ]
-            )
-        else:
-            grad_html = html.Span("Activer le gradient\npour voir les indications.", style={"color": "#555"})
+        # Change displaying of the gradient if necessary
+        grad_html = _display_gradient(show_grad and gradient is not None, gradient)
 
         state["last_update"] = _now_hms()
         state["notification"] = toast_message

@@ -3,17 +3,36 @@
 from dash import dcc, html
 import plotly.graph_objects as go
 
-from web_components import make_loss_badge, make_weight_row
-from web_state import MOCK_STATE
+from src.interface.web_components import make_loss_badge, make_weight_row
+from src.interface.web_state import MOCK_STATE, DEFAULT_STATE
+
+API_URL = "http://localhost:8000"
+
+# def __state_initialisation():
+#     res = requests.post(f"{API_URL}/network", data={
+#         "layers" : [
+#             {"n_in": 2, "n_out": 4, "activation": "relu"}
+#         ]
+#     })
+#     if res["status"] == "success":
+#         network_state = DEFAULT_STATE.copy()
+#         mlp = res["network"]
+
+#         network_state.set("layers", mlp["layers"])
+#         print(network_state)
+#     else:
+#         network_state = MOCK_STATE.copy()
+
+NETWORK_STATE = MOCK_STATE
 
 
 def _initial_selected_neuron_data():
-    layers = MOCK_STATE.get("layers") or [{"neurons": MOCK_STATE.get("neurons", [])}]
-    selected_layer = max(0, min(int(MOCK_STATE.get("selected_layer", 0)), len(layers) - 1))
+    layers = NETWORK_STATE.get("layers") or [{"neurons": NETWORK_STATE.get("neurons", [])}]
+    selected_layer = max(0, min(int(NETWORK_STATE.get("selected_layer", 0)), len(layers) - 1))
     neurons = layers[selected_layer].get("neurons", [])
     if not neurons:
         return selected_layer, 0, []
-    selected_neuron = max(0, min(int(MOCK_STATE.get("selected_neuron", 0)), len(neurons) - 1))
+    selected_neuron = max(0, min(int(NETWORK_STATE.get("selected_neuron", 0)), len(neurons) - 1))
     return selected_layer, selected_neuron, neurons[selected_neuron].get("weights", [])
 
 
@@ -22,8 +41,8 @@ def build_layout():
 
     return html.Div(
         [
-            dcc.Store(id="store-state", data=MOCK_STATE),
-            dcc.Interval(id="auto-interval", interval=MOCK_STATE["interval_ms"], n_intervals=0, disabled=True),
+            dcc.Store(id="store-state", data=NETWORK_STATE),
+            dcc.Interval(id="auto-interval", interval=NETWORK_STATE["interval_ms"], n_intervals=0, disabled=True),
             html.Header(
                 [
                     html.Div(
@@ -98,7 +117,7 @@ def build_layout():
                                         figure=go.Figure(
                                             data=[
                                                 go.Scatter(
-                                                    y=MOCK_STATE["loss_history"],
+                                                    y=NETWORK_STATE["loss_history"],
                                                     mode="lines",
                                                     line=dict(color="#3498db", width=1.5),
                                                     fill="tozeroy",
@@ -144,7 +163,7 @@ def build_layout():
                                                 min=250,
                                                 max=2000,
                                                 step=50,
-                                                value=MOCK_STATE["interval_ms"],
+                                                value=NETWORK_STATE["interval_ms"],
                                                 marks=None,
                                                 tooltip={"placement": "top", "always_visible": False},
                                             ),

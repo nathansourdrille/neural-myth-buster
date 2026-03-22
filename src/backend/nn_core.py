@@ -101,8 +101,11 @@ class DenseLayerVectorized:
         """Serialize layer state for the API / frontend."""
         return {
             "activation": self.activation.__class__.__name__,
-            "weights": self.W.tolist(),
-            "biases": self.b.tolist(),
+            "neurons": [{"id" : i,
+                         "weights": [w for w in self.W[:, i]],
+                         "biase": self.b[i],
+                         "gradient" : None
+                         } for i in range(len(self.b))]
         }
 
 
@@ -201,4 +204,11 @@ class MultiLayerPerceptron:
         return self.weight_history
 
     def to_dict(self) -> dict:
-        return {"layers": [layer.to_dict() for layer in self.layers]}
+        return {"layers": [
+                    {
+                        "id" : i,
+                        "neurons" : self.layers[i].to_dict()["neurons"],
+                        "activation" : self.layers[i].to_dict()["activation"]
+                    }
+                for i in range(len(self.layers))]
+            }

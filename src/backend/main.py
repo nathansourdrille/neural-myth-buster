@@ -9,6 +9,7 @@ import numpy as np
 from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.wsgi import WSGIMiddleware
 from pydantic import BaseModel
 
 from src.backend.nn_core import (
@@ -18,6 +19,9 @@ from src.backend.nn_core import (
     ReLU,
     Sigmoid,
 )
+
+from src.interface.web_app import app as dash_app
+from src.backend.state_manager import set_mlp, get_mlp
 
 app = FastAPI(
     title="Neural Myth Buster API",
@@ -118,10 +122,10 @@ class LossHistoryResponse(BaseModel):
 # Routes
 # ---------------------------------------------------------------------------
 
-@app.get("/", tags=["health"])
-def health_check():
-    """Simple health-check / root endpoint."""
-    return {"status": "ok", "service": "neural-myth-buster"}
+# @app.get("/", tags=["health"])
+# def health_check():
+#     """Simple health-check / root endpoint."""
+#     return {"status": "ok", "service": "neural-myth-buster"}
 
 
 @app.post("/network", tags=["network"], response_model=NetworkResponse)
@@ -133,7 +137,7 @@ def create_network(body: NetworkCreate):
         {"layers": [{"n_in": 2, "n_out": 4, "activation": "relu"},
                      {"n_in": 4, "n_out": 1, "activation": "sigmoid"}]}
     """
-    global mlp
+    # global mlp
 
     if not body.layers:
         raise HTTPException(status_code=400, detail="layers list must not be empty")
@@ -151,15 +155,18 @@ def create_network(body: NetworkCreate):
         )
 
     mlp = MultiLayerPerceptron(dense_layers)
-    return {
-        "status": "success",
-        "network": mlp.to_dict(),
-    }
+    set_mlp(mlp)
+    # return {
+    #     "status": "success",
+    #     "network": mlp.to_dict()
+    # }
 
 
 @app.get("/network", tags=["network"], response_model=NetworkResponse)
 def get_network():
     """Return the current MLP architecture with its weights."""
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
     return {
@@ -178,6 +185,8 @@ def update_weights(body: WeightUpdate):
         - weights: [[...], ...]  (optional, shape must match)
         - biases: [...]          (optional, shape must match)
     """
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
 
@@ -226,6 +235,8 @@ def train_network(body: TrainRequest):
         {"X": [[0,0],[0,1],[1,0],[1,1]], "y": [[0],[1],[1],[0]],
          "epochs": 100, "lr": 0.1, "loss": "bce"}
     """
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
 
@@ -258,6 +269,8 @@ def predict(body: PredictRequest):
     Example body:
         {"X": [[0, 1], [1, 0]]}
     """
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
 
@@ -277,21 +290,35 @@ def predict(body: PredictRequest):
 @app.get("/network/history/weights", tags=["history"], response_model=WeightHistoryResponse)
 def get_weight_history():
     """Retrieve the weight update history of the network."""
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
-    
+
     return {
         "status": "success",
-        "weight_history": mlp.get_weight_history() 
+        "weight_history": mlp.get_weight_history()
     }
 
 @app.get("/network/history/loss", tags=["history"], response_model=LossHistoryResponse)
 def get_loss_history():
     """Retrieve the loss progression history of the network."""
+    mlp = get_mlp()
+
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
-    
+
     return {
         "status": "success",
         "loss_history": mlp.get_loss_history()
     }
+
+# ---------------------------------------------------------------------------
+# Route principale
+# ---------------------------------------------------------------------------
+
+@app.get("/api/status")
+def status():
+    return {"status": "online"}
+
+app.mount("/", WSGIMiddleware(dash_app.server))

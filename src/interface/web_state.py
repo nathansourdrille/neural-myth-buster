@@ -25,3 +25,19 @@ MOCK_STATE = {
     "interval_ms": 900,
     "notification": "Prêt",
 }
+
+DEFAULT_STATE = {
+    "label": 1,
+    "loss": 0,
+    "norm_loss": 0,
+    "layers": [],
+    "selected_layer": 0,
+    "selected_neuron": 0,
+    "show_gradient": False,
+    "activation": "sigmoid",
+    "loss_fn": "BinaryCrossEntropy",
+    "loss_history": [],
+    "auto_run": False,
+    "interval_ms": 900,
+    "notification": "Prêt",
+}
