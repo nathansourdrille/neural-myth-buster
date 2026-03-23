@@ -116,8 +116,22 @@ body {
     flex: 1.1;
     overflow-y: auto;
 }
-#section-layer  { flex: 1.4; }
+#section-layer  {
+    flex: 1.4;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 4px;
+}
 #section-help   { flex: 0.9; }
+
+#section-layer::-webkit-scrollbar {
+    width: 6px;
+}
+
+#section-layer::-webkit-scrollbar-thumb {
+    background: #2f4f7d;
+    border-radius: 6px;
+}
 
 #weights-container {
     max-height: none;
