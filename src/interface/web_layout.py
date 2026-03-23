@@ -4,26 +4,27 @@ from dash import dcc, html
 import plotly.graph_objects as go
 
 from web_components import make_loss_badge, make_weight_row
-from web_state import MOCK_STATE
+from web_state import init_state, ACTIVATION_OPTIONS
 
 
 def _initial_selected_neuron_data():
-    layers = MOCK_STATE.get("layers") or [{"neurons": MOCK_STATE.get("neurons", [])}]
-    selected_layer = max(0, min(int(MOCK_STATE.get("selected_layer", 0)), len(layers) - 1))
+    initial_state = init_state()
+    layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
+    selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
     neurons = layers[selected_layer].get("neurons", [])
     if not neurons:
         return selected_layer, 0, []
-    selected_neuron = max(0, min(int(MOCK_STATE.get("selected_neuron", 0)), len(neurons) - 1))
+    selected_neuron = max(0, min(int(initial_state.get("selected_neuron", 0)), len(neurons) - 1))
     return selected_layer, selected_neuron, neurons[selected_neuron].get("weights", [])
 
 
 def build_layout():
+    initial_state = init_state()
     selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data()
 
     return html.Div(
         [
-            dcc.Store(id="store-state", data=MOCK_STATE),
-            dcc.Interval(id="auto-interval", interval=MOCK_STATE["interval_ms"], n_intervals=0, disabled=True),
+            dcc.Store(id="store-state", data=initial_state),
             html.Header(
                 [
                     html.Div(
@@ -98,7 +99,7 @@ def build_layout():
                                         figure=go.Figure(
                                             data=[
                                                 go.Scatter(
-                                                    y=MOCK_STATE["loss_history"],
+                                                    y=initial_state["loss_history"],
                                                     mode="lines",
                                                     line=dict(color="#3498db", width=1.5),
                                                     fill="tozeroy",
@@ -134,23 +135,7 @@ def build_layout():
                                             "fontFamily": "DM Sans",
                                         },
                                     ),
-                                    html.Button("Auto: OFF", id="btn-auto", className="btn-mini"),
                                     html.Button("Reset", id="btn-reset", className="btn-mini"),
-                                    html.Div(
-                                        [
-                                            html.Span("Vitesse", className="mini-label"),
-                                            dcc.Slider(
-                                                id="speed-slider",
-                                                min=250,
-                                                max=2000,
-                                                step=50,
-                                                value=MOCK_STATE["interval_ms"],
-                                                marks=None,
-                                                tooltip={"placement": "top", "always_visible": False},
-                                            ),
-                                        ],
-                                        className="speed-wrap",
-                                    ),
                                 ],
                                 style={
                                     "display": "flex",
@@ -239,6 +224,20 @@ def build_layout():
                                     ),
                                 ],
                                 className="dash-field",
+                            ),
+                            html.Div(
+                                [
+                                    html.Button("➕ Neurone", id="btn-add-neuron", className="btn-mini", title="Ajouter un neurone"),
+                                    html.Button("➖ Neurone", id="btn-remove-neuron", className="btn-mini", title="Supprimer le neurone sélectionné"),
+                                ],
+                                style={"display": "flex", "gap": "8px", "marginTop": "12px"},
+                            ),
+                            html.Div(
+                                [
+                                    html.Button("➕ Couche", id="btn-add-layer", className="btn-mini", title="Ajouter une couche"),
+                                    html.Button("➖ Couche", id="btn-remove-layer", className="btn-mini", title="Supprimer la couche sélectionnée"),
+                                ],
+                                style={"display": "flex", "gap": "8px", "marginTop": "8px"},
                             ),
                         ],
                         className="dash-section",

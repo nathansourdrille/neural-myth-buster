@@ -15,6 +15,16 @@ def _now_hms() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _get_layer_and_neuron_ids(state: dict, layer_idx: int, neuron_idx: int) -> tuple:
+    """Retourne (layer_id, neuron_id) à partir des indices"""
+    layers = _get_layers(state)
+    if layer_idx < len(layers) and neuron_idx < len(layers[layer_idx].get("neurons", [])):
+        layer_id = layers[layer_idx].get("id", layer_idx)
+        neuron_id = layers[layer_idx]["neurons"][neuron_idx].get("id", neuron_idx)
+        return layer_id, neuron_id
+    return None, None
+
+
 def _get_layers(state: dict):
     return state.get("layers") or [{"neurons": state.get("neurons", [])}]
 
@@ -48,6 +58,12 @@ def _simulate_iteration(state: dict):
     history = list(state.get("loss_history", []))
     history.append(state["norm_loss"])
     state["loss_history"] = history[-40:]
+
+    # Démo UI: génère un gradient par neurone après chaque itération
+    layers = _get_layers(state)
+    for layer in layers:
+        for neuron in layer.get("neurons", []):
+            neuron["gradient"] = round(random.uniform(-0.35, 0.35), 4)
 
 
 def _loss_history_figure(state: dict) -> go.Figure:
@@ -90,45 +106,43 @@ def register_callbacks(app):
         Output("loss-history-graph", "figure"),
         Output("feedback-toast", "className"),
         Output("feedback-toast", "children"),
-        Output("btn-auto", "children"),
-        Output("auto-interval", "disabled"),
-        Output("auto-interval", "interval"),
+        Output("select-activation", "value"),
         Input("network-graph", "clickData"),
         Input("btn-play", "n_clicks"),
-        Input("btn-auto", "n_clicks"),
         Input("btn-reset", "n_clicks"),
-        Input("auto-interval", "n_intervals"),
         Input({"type": "btn-plus", "index": ALL}, "n_clicks"),
         Input({"type": "btn-minus", "index": ALL}, "n_clicks"),
         Input({"type": "weight-input", "index": ALL}, "value"),
         Input("toggle-gradient", "value"),
         Input("select-activation", "value"),
         Input("select-loss", "value"),
-        Input("speed-slider", "value"),
+        Input("btn-add-neuron", "n_clicks"),
+        Input("btn-remove-neuron", "n_clicks"),
+        Input("btn-add-layer", "n_clicks"),
+        Input("btn-remove-layer", "n_clicks"),
         State("store-state", "data"),
         prevent_initial_call=False,
     )
     def handle_interactions(
         click_data,
         play_clicks,
-        auto_clicks,
         reset_clicks,
-        auto_ticks,
         plus_clicks,
         minus_clicks,
         weight_inputs,
         gradient_toggle,
         activation,
         loss_fn,
-        speed_ms,
+        add_neuron_clicks,
+        remove_neuron_clicks,
+        add_layer_clicks,
+        remove_layer_clicks,
         state,
     ):
         """Gestionnaire principal des interactions UI."""
         _ = (
             play_clicks,
-            auto_clicks,
             reset_clicks,
-            auto_ticks,
             plus_clicks,
             minus_clicks,
             weight_inputs,
@@ -139,17 +153,119 @@ def register_callbacks(app):
 
         state = dict(state)
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+        
         state["show_gradient"] = bool(gradient_toggle)
-        state["activation"] = activation
         state["loss_fn"] = loss_fn
-        state["interval_ms"] = int(speed_ms or state.get("interval_ms", 900))
 
         toast_message = "Prêt"
         toast_class = "feedback-toast"
 
-        if isinstance(triggered_id, str) and triggered_id == "btn-auto":
-            state["auto_run"] = not state.get("auto_run", False)
-            toast_message = "Auto-run activé" if state["auto_run"] else "Auto-run désactivé"
+        # Gestion ajout neurone
+        if isinstance(triggered_id, str) and triggered_id == "btn-add-neuron" and (add_neuron_clicks or 0) > 0:
+            layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+            if selected_layer_idx < len(layers):
+                current_layer = layers[selected_layer_idx]
+                neurons = current_layer.get("neurons", [])
+                
+                # Nombre de poids = nombre de neurones de la couche précédente
+                num_weights = 1
+                if selected_layer_idx > 0:
+                    prev_layer = layers[selected_layer_idx - 1]
+                    prev_neurons = prev_layer.get("neurons", [])
+                    num_weights = len(prev_neurons)
+                
+                # Créer nouveau neurone avec poids aléatoires
+                new_neuron_id = max([n.get("id", -1) for n in neurons] + [-1]) + 1
+                new_weights = [round(random.uniform(-1, 1), 4) for _ in range(num_weights)]
+                new_neuron = {
+                    "id": new_neuron_id,
+                    "weights": new_weights,
+                    "bias": round(random.uniform(-1, 1), 4),
+                    "gradient": None,
+                }
+                neurons.append(new_neuron)
+                
+                # Mettre à jour les poids de la couche suivante
+                if selected_layer_idx + 1 < len(layers):
+                    next_layer = layers[selected_layer_idx + 1]
+                    next_neurons = next_layer.get("neurons", [])
+                    for next_neuron in next_neurons:
+                        next_weights = next_neuron.get("weights", [])
+                        next_weights.append(round(random.uniform(-1, 1), 4))
+                
+                state["selected_neuron"] = len(neurons) - 1
+                toast_message = f"Neurone {new_neuron_id} ajouté à la couche {current_layer['id']}"
+        
+        # Gestion suppression neurone
+        if isinstance(triggered_id, str) and triggered_id == "btn-remove-neuron" and (remove_neuron_clicks or 0) > 0:
+            layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+            if selected_layer_idx < len(layers):
+                current_layer = layers[selected_layer_idx]
+                neurons = current_layer.get("neurons", [])
+                
+                if len(neurons) > 1:  # Garder au moins 1 neurone
+                    removed_neuron = neurons.pop(selected_neuron_idx)
+                    
+                    # Supprimer le poids correspondant dans la couche suivante
+                    if selected_layer_idx + 1 < len(layers):
+                        next_layer = layers[selected_layer_idx + 1]
+                        next_neurons = next_layer.get("neurons", [])
+                        for next_neuron in next_neurons:
+                            next_weights = next_neuron.get("weights", [])
+                            if selected_neuron_idx < len(next_weights):
+                                next_weights.pop(selected_neuron_idx)
+                    
+                    # Réajuster la sélection
+                    if state["selected_neuron"] >= len(neurons):
+                        state["selected_neuron"] = max(0, len(neurons) - 1)
+                    
+                    toast_message = f"Neurone {removed_neuron.get('id')} supprimé de la couche {current_layer['id']}"
+                else:
+                    toast_message = "Impossible: chaque couche doit avoir au moins 1 neurone"
+
+        # Gestion ajout couche
+        if isinstance(triggered_id, str) and triggered_id == "btn-add-layer" and (add_layer_clicks or 0) > 0:
+            layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+            
+            # Créer une nouvelle couche avec 2 neurones par défaut
+            num_weights = len(layers[selected_layer_idx]["neurons"]) if selected_layer_idx < len(layers) else 1
+            new_layer_id = max([l.get("id", -1) for l in layers] + [-1]) + 1
+            new_neurons = []
+            for n in range(2):
+                new_neuron_id = max([neuron.get("id", -1) for layer in layers for neuron in layer.get("neurons", [])] + [-1]) + 1
+                new_neuron = {
+                    "id": new_neuron_id,
+                    "weights": [round(random.uniform(-1, 1), 4) for _ in range(num_weights)],
+                    "bias": round(random.uniform(-1, 1), 4),
+                    "gradient": None,
+                }
+                new_neurons.append(new_neuron)
+            
+            new_layer = {
+                "id": new_layer_id,
+                "activation": "sigmoid",
+                "neurons": new_neurons,
+            }
+            layers.append(new_layer)
+            
+            state["selected_layer"] = len(layers) - 1
+            state["selected_neuron"] = 0
+            toast_message = f"Couche {new_layer_id} ajoutée avec 2 neurones"
+        
+        # Gestion suppression couche
+        if isinstance(triggered_id, str) and triggered_id == "btn-remove-layer" and (remove_layer_clicks or 0) > 0:
+            layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+            
+            if len(layers) > 1:  # Garder au moins 1 couche
+                removed_layer = layers.pop(selected_layer_idx)
+                
+                # Réajuster la sélection
+                if state["selected_layer"] >= len(layers):
+                    state["selected_layer"] = max(0, len(layers) - 1)
+                
+                toast_message = f"Couche {removed_layer.get('id')} supprimée"
+            else:
+                toast_message = "Impossible: il doit rester au moins 1 couche"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
             state["loss"] = 0.003746
@@ -158,7 +274,7 @@ def register_callbacks(app):
             state["loss_history"] = [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004]
             toast_message = "État réinitialisé"
 
-        if isinstance(triggered_id, str) and triggered_id in {"btn-play", "auto-interval"}:
+        if isinstance(triggered_id, str) and triggered_id == "btn-play":
             _simulate_iteration(state)
             toast_message = "Itération exécutée"
 
@@ -195,30 +311,51 @@ def register_callbacks(app):
 
                 if 0 <= weight_idx < len(neuron_weights):
                     if btn_type == "btn-plus" and trigger_prop == "n_clicks":
-                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 2)
+                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 4)
                         toast_message = f"w{weight_idx} augmenté"
                     elif btn_type == "btn-minus" and trigger_prop == "n_clicks":
-                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 2)
+                        neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 4)
                         toast_message = f"w{weight_idx} diminué"
                     elif btn_type == "weight-input" and trigger_prop == "value":
                         raw_value = None
                         if isinstance(weight_inputs, list) and weight_idx < len(weight_inputs):
                             raw_value = weight_inputs[weight_idx]
                         if raw_value is not None:
-                            neuron_weights[weight_idx] = round(float(raw_value), 2)
-                            toast_message = f"w{weight_idx} édité"
+                            try:
+                                neuron_weights[weight_idx] = round(float(raw_value), 4)
+                                toast_message = f"w{weight_idx} édité"
+                            except (ValueError, TypeError):
+                                pass
             except (TypeError, ValueError, json.JSONDecodeError):
                 pass
 
+        # Gestion activation par couche
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-        neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
-        weights = neuron.get("weights", [])
-        gradient = neuron.get("gradient")
-        show_grad = state.get("show_gradient", False)
+        if selected_layer_idx < len(layers):
+            current_layer = layers[selected_layer_idx]
+            current_layer["activation"] = activation
+            state["activation_value"] = activation
+        else:
+            activation = state.get("activation_value", "sigmoid")
 
-        weight_rows = [make_weight_row(i, w, gradient, show_grad) for i, w in enumerate(weights)]
-        loss_badge = make_loss_badge(state["norm_loss"])
+        layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
+        
+        if selected_layer_idx >= len(layers) or not layers[selected_layer_idx].get("neurons"):
+            # État de secours si pas de couche/neurone
+            weight_rows = []
+            neuron_title = "Aucun neurone"
+            gradient = None
+        else:
+            neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
+            weights = neuron.get("weights", [])
+            gradient = neuron.get("gradient")
+            
+            weight_rows = [make_weight_row(i, w, gradient, bool(gradient_toggle)) for i, w in enumerate(weights)]
+            neuron_title = f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}"
+        
+        loss_badge = make_loss_badge(state.get("norm_loss", 0))
 
+        show_grad = bool(gradient_toggle)
         if show_grad and gradient is not None:
             direction = "tourner +" if gradient > 0 else "tourner −"
             grad_html = html.Div(
@@ -228,27 +365,26 @@ def register_callbacks(app):
                     html.Span(direction, style={"color": "#888"}),
                 ]
             )
+        elif show_grad:
+            # Gradient enabled mais pas encore calculé
+            grad_html = html.Span("Lancez une itération\npour voir le gradient.", style={"color": "#888", "fontSize": "11px"})
         else:
-            grad_html = html.Span("Activer le gradient\npour voir les indications.", style={"color": "#555"})
+            grad_html = html.Span("Cochez le gradient\npour voir les indications.", style={"color": "#555", "fontSize": "11px"})
 
         state["last_update"] = _now_hms()
         state["notification"] = toast_message
 
         loss_history_fig = _loss_history_figure(state)
-        auto_label = "Auto: ON" if state.get("auto_run") else "Auto: OFF"
-        auto_disabled = not state.get("auto_run", False)
 
         return (
             state,
             weight_rows,
-            f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}",
-            str(state["label"]),
+            neuron_title,
+            str(state.get("label", "?")),
             loss_badge,
             grad_html,
             loss_history_fig,
             toast_class,
             state.get("notification", "Prêt"),
-            auto_label,
-            auto_disabled,
-            state.get("interval_ms", 900),
+            activation,
         )

@@ -1,27 +1,170 @@
-"""État mock de l'interface web NeuralMythBuster."""
-
-MOCK_STATE = {
+"""État de l'interface web NeuralMythBuster.
+ 
+Structure :
+  - DEFAULT_STATE   : état vierge, champs vides (pas de réseau encore)
+  - MOCK_STATE      : exemple préchargé pour le développement
+  - make_mlp_state  : construit un état complet depuis un MultipleLayerPerceptron
+  - init_state      : point d'entrée — retourne l'état initial au démarrage
+"""
+ 
+# ---------------------------------------------------------------------------
+# Valeurs de référence
+# ---------------------------------------------------------------------------
+ 
+ACTIVATION_OPTIONS = ["sigmoid", "relu", "tanh"]
+LOSS_OPTIONS = ["BinaryCrossEntropy", "MSE"]
+ 
+DEFAULT_ACTIVATION = "sigmoid"
+DEFAULT_LOSS = "BinaryCrossEntropy"
+ 
+# ---------------------------------------------------------------------------
+# DEFAULT_STATE — état vierge, aucun réseau construit
+# ---------------------------------------------------------------------------
+ 
+DEFAULT_STATE: dict = {
+    # Données réseau (vides au démarrage)
+    "label": None,
+    "loss": None,
+    "norm_loss": None,
+    "loss_history": [],          # Historique vide
+    "layers": [],                # Aucune couche
+    # Sélection UI
+    "selected_layer": 0,
+    "selected_neuron": 0,
+    # Paramètres globaux
+    "loss_fn": DEFAULT_LOSS,
+    "show_gradient": False,
+    "auto_run": False,
+    "interval_ms": 900,
+    "notification": "Aucun réseau. Configurez votre MLP ci-dessous.",
+    # Indicateur : le réseau est-il initialisé ?
+    "initialized": False,
+}
+ 
+# ---------------------------------------------------------------------------
+# MOCK_STATE — état de démonstration (développement)
+# Chaque layer possède son propre champ "activation"
+# ---------------------------------------------------------------------------
+ 
+MOCK_STATE: dict = {
     "label": 1,
     "loss": 0.003746,
     "norm_loss": 0.003746,
+    "loss_history": [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004],
     "layers": [
         {
-            "id": 1,
+            "id": 0,
+            "activation": "sigmoid",          # activation propre à cette couche
             "neurons": [
-                {"id": 1, "weights": [0.62], "bias": 0.1, "gradient": None},
-                {"id": 2, "weights": [1.20], "bias": -0.3, "gradient": None},
-                {"id": 3, "weights": [0.88], "bias": 0.0, "gradient": None},
-                {"id": 4, "weights": [-0.33], "bias": 0.5, "gradient": None},
+                {"id": 0, "weights": [0.62], "bias": 0.1,  "gradient": None},
+                {"id": 1, "weights": [1.20], "bias": -0.3, "gradient": None},
+                {"id": 2, "weights": [0.88], "bias": 0.0,  "gradient": None},
+                {"id": 3, "weights": [-0.33], "bias": 0.5, "gradient": None},
             ],
-        }
+        },
+        {
+            "id": 1,
+            "activation": "relu",             # activation différente par couche
+            "neurons": [
+                {"id": 0, "weights": [0.5, -0.2, 0.8, 0.1], "bias": 0.0, "gradient": None},
+                {"id": 1, "weights": [-0.3, 0.9, 0.4, 0.2], "bias": 0.1, "gradient": None},
+            ],
+        },
     ],
     "selected_layer": 0,
     "selected_neuron": 0,
-    "show_gradient": True,
-    "activation": "sigmoid",
-    "loss_fn": "BinaryCrossEntropy",
-    "loss_history": [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004],
+    "show_gradient": False,
+    "loss_fn": DEFAULT_LOSS,
     "auto_run": False,
     "interval_ms": 900,
     "notification": "Prêt",
+    "initialized": True,
 }
+ 
+ 
+# ---------------------------------------------------------------------------
+# Helpers — construction de l'état depuis un objet back-end
+# ---------------------------------------------------------------------------
+ 
+def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
+    """Convertit un objet NeuralLayer en dict compatible avec le state UI."""
+    activation_name = DEFAULT_ACTIVATION
+    if hasattr(layer_obj, "activation") and layer_obj.activation is not None:
+        act = layer_obj.activation
+        if isinstance(act, str):
+            activation_name = act
+        elif hasattr(act, "__class__"):
+            activation_name = act.__class__.__name__.lower()
+ 
+    neurons = []
+    neuron_list = getattr(layer_obj, "neurons", [])
+    for neuron_idx, neuron_obj in enumerate(neuron_list):
+        w = getattr(neuron_obj, "poids_w", None)
+        weights = list(w) if w is not None else []
+        neurons.append({
+            "id": neuron_idx,
+            "weights": [round(float(x), 4) for x in weights],
+            "bias": round(float(getattr(neuron_obj, "bias", 0.0)), 4),
+            "gradient": None,
+        })
+ 
+    return {
+        "id": layer_idx,
+        "activation": activation_name,
+        "neurons": neurons,
+    }
+ 
+ 
+def make_mlp_state(mlp) -> dict:
+    """Construit un state UI complet à partir d'un MultipleLayerPerceptron.
+ 
+    Le MLP est supposé exposer :
+      - mlp.layers  : list[NeuralLayer]
+      - mlp.loss_function : objet Loss (optionnel)
+      - mlp.loss_history  : list[float] (optionnel)
+    """
+    layers_dict = []
+    layer_list = getattr(mlp, "layers", None) or [getattr(mlp, "hidden", None)]
+    layer_list = [l for l in layer_list if l is not None]
+ 
+    for idx, layer_obj in enumerate(layer_list):
+        layers_dict.append(_layer_to_dict(layer_obj, idx))
+ 
+    loss_fn_name = DEFAULT_LOSS
+    if hasattr(mlp, "loss_function") and mlp.loss_function is not None:
+        loss_fn_name = mlp.loss_function.__class__.__name__
+ 
+    return {
+        "label": None,
+        "loss": None,
+        "norm_loss": None,
+        "loss_history": list(getattr(mlp, "loss_history", [])),
+        "layers": layers_dict,
+        "selected_layer": 0,
+        "selected_neuron": 0,
+        "show_gradient": False,
+        "loss_fn": loss_fn_name,
+        "auto_run": False,
+        "interval_ms": 900,
+        "notification": "Réseau chargé — prêt.",
+        "initialized": True,
+    }
+ 
+ 
+# ---------------------------------------------------------------------------
+# init_state — point d'entrée au démarrage de l'application
+# ---------------------------------------------------------------------------
+ 
+def init_state(mlp=None) -> dict:
+    """Retourne l'état initial.
+ 
+    - Si un objet MLP est fourni : construit le state depuis le back-end.
+    - Sinon : retourne MOCK_STATE (développement) ou DEFAULT_STATE (prod).
+ 
+    Pour passer en mode prod sans réseau par défaut, remplacer MOCK_STATE
+    par DEFAULT_STATE dans le return ci-dessous.
+    """
+    if mlp is not None:
+        return make_mlp_state(mlp)
+    # Phase de développement : on part avec un état préchargé
+    return MOCK_STATE
