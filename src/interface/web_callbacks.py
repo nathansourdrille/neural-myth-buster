@@ -1,14 +1,24 @@
 """Callbacks Dash de NeuralMythBuster."""
 
 import json
+import os
 import random
 from datetime import datetime
 
 import plotly.graph_objects as go
+import requests
 from dash import ALL, Input, Output, State, callback_context, html
 
-from web_components import make_loss_badge, make_weight_row
-from web_network import build_network_figure
+try:
+    from src.interface.web_components import make_loss_badge, make_weight_row
+    from src.interface.web_network import build_network_figure
+except ModuleNotFoundError:
+    from .web_components import make_loss_badge, make_weight_row
+    from .web_network import build_network_figure
+
+
+API_URL = os.getenv("NMB_API_URL", "http://127.0.0.1:8000")
+REQUEST_TIMEOUT_S = 2.5
 
 
 def _now_hms() -> str:
@@ -64,6 +74,166 @@ def _simulate_iteration(state: dict):
     for layer in layers:
         for neuron in layer.get("neurons", []):
             neuron["gradient"] = round(random.uniform(-0.35, 0.35), 4)
+
+
+def _safe_float(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _backend_activation(activation: str) -> str:
+    act = (activation or "sigmoid").lower()
+    return act if act in {"sigmoid", "relu"} else "sigmoid"
+
+
+def _build_backend_specs(state: dict) -> list[dict]:
+    layers = _get_layers(state)
+    specs = []
+    prev_out = None
+
+    for idx, layer in enumerate(layers):
+        neurons = layer.get("neurons", [])
+        n_out = max(1, len(neurons))
+
+        if idx == 0:
+            first_weights = []
+            if neurons:
+                first_weights = neurons[0].get("weights", []) or []
+            n_in = max(1, len(first_weights))
+        else:
+            n_in = max(1, int(prev_out or 1))
+
+        specs.append(
+            {
+                "n_in": n_in,
+                "n_out": n_out,
+                "activation": _backend_activation(layer.get("activation", "sigmoid")),
+            }
+        )
+        prev_out = n_out
+
+    return specs
+
+
+def _sync_backend_from_state(state: dict):
+    layers = _get_layers(state)
+    if not layers or not layers[0].get("neurons"):
+        raise ValueError("Aucune couche/neurone à synchroniser.")
+
+    specs = _build_backend_specs(state)
+    create_res = requests.post(
+        f"{API_URL}/network",
+        json={"layers": specs},
+        timeout=REQUEST_TIMEOUT_S,
+    )
+    create_res.raise_for_status()
+
+    for layer_idx, layer in enumerate(layers):
+        n_in = int(specs[layer_idx]["n_in"])
+        n_out = int(specs[layer_idx]["n_out"])
+
+        weights_matrix = [[0.0 for _ in range(n_out)] for _ in range(n_in)]
+        biases = [0.0 for _ in range(n_out)]
+
+        neurons = layer.get("neurons", [])
+        for neuron_idx in range(min(n_out, len(neurons))):
+            neuron = neurons[neuron_idx]
+            neuron_weights = neuron.get("weights", []) or []
+
+            for w_idx in range(n_in):
+                if w_idx < len(neuron_weights):
+                    weights_matrix[w_idx][neuron_idx] = _safe_float(neuron_weights[w_idx], 0.0)
+            biases[neuron_idx] = _safe_float(neuron.get("bias", 0.0), 0.0)
+
+        patch_res = requests.patch(
+            f"{API_URL}/network/weights",
+            json={
+                "layer_index": layer_idx,
+                "weights": weights_matrix,
+                "biases": biases,
+            },
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        patch_res.raise_for_status()
+
+
+def _apply_backend_weights_snapshot(state: dict, snapshot: dict):
+    layers = _get_layers(state)
+    backend_layers = (snapshot or {}).get("layers", [])
+
+    for layer_idx, layer in enumerate(layers):
+        if layer_idx >= len(backend_layers):
+            break
+
+        b_layer = backend_layers[layer_idx]
+        b_weights = b_layer.get("weights", []) or []
+        b_biases = b_layer.get("biases", []) or []
+
+        neurons = layer.get("neurons", [])
+        for neuron_idx, neuron in enumerate(neurons):
+            if neuron_idx < len(b_biases):
+                neuron["bias"] = round(_safe_float(b_biases[neuron_idx], 0.0), 4)
+
+            new_weights = []
+            for row in b_weights:
+                if neuron_idx < len(row):
+                    new_weights.append(round(_safe_float(row[neuron_idx], 0.0), 4))
+            if new_weights:
+                neuron["weights"] = new_weights
+
+            neuron["gradient"] = None
+
+
+def _run_backend_iteration(state: dict) -> str:
+    layers = _get_layers(state)
+    if not layers or not layers[0].get("neurons"):
+        return "Aucun réseau à entraîner. Ajoutez au moins une couche avec des neurones."
+
+    try:
+        _sync_backend_from_state(state)
+
+        input_dim = max(1, len(layers[0]["neurons"][0].get("weights", []) or []))
+        output_dim = max(1, len(layers[-1].get("neurons", [])))
+
+        X = [[0.0] * input_dim, [1.0] * input_dim]
+        y = [[0.0] * output_dim, [1.0] * output_dim]
+
+        train_res = requests.post(
+            f"{API_URL}/network/train",
+            json={"X": X, "y": y, "epochs": 1, "lr": 0.05, "loss": "bce"},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        train_res.raise_for_status()
+        train_data = train_res.json()
+
+        final_loss = _safe_float(train_data.get("final_loss"), 0.0)
+        state["loss"] = final_loss
+        state["norm_loss"] = final_loss
+        state["loss_history"] = list(train_data.get("loss_history", []))[-40:]
+
+        wh_res = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
+        wh_res.raise_for_status()
+        weight_history = wh_res.json().get("weight_history", [])
+        if weight_history:
+            _apply_backend_weights_snapshot(state, weight_history[-1])
+
+        pred_res = requests.post(
+            f"{API_URL}/network/predict",
+            json={"X": [[1.0] * input_dim]},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        pred_res.raise_for_status()
+        preds = pred_res.json().get("predictions", [])
+        if preds and preds[0]:
+            state["label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
+
+        return "Itération backend exécutée"
+    except requests.RequestException:
+        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+    except ValueError as exc:
+        return str(exc)
 
 
 def _loss_history_figure(state: dict) -> go.Figure:
@@ -268,15 +438,14 @@ def register_callbacks(app):
                 toast_message = "Impossible: il doit rester au moins 1 couche"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
-            state["loss"] = 0.003746
-            state["norm_loss"] = 0.003746
-            state["label"] = 1
-            state["loss_history"] = [0.95, 0.72, 0.54, 0.38, 0.22, 0.12, 0.06, 0.02, 0.008, 0.004]
+            state["loss"] = None
+            state["norm_loss"] = None
+            state["label"] = None
+            state["loss_history"] = []
             toast_message = "État réinitialisé"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-play":
-            _simulate_iteration(state)
-            toast_message = "Itération exécutée"
+            toast_message = _run_backend_iteration(state)
 
         if "network-graph.clickData" in trigger and click_data:
             pts = click_data.get("points", [])
@@ -353,7 +522,7 @@ def register_callbacks(app):
             weight_rows = [make_weight_row(i, w, gradient, bool(gradient_toggle)) for i, w in enumerate(weights)]
             neuron_title = f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}"
         
-        loss_badge = make_loss_badge(state.get("norm_loss", 0))
+        loss_badge = make_loss_badge(state.get("norm_loss"))
 
         show_grad = bool(gradient_toggle)
         if show_grad and gradient is not None:

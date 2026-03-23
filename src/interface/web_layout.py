@@ -3,8 +3,12 @@
 from dash import dcc, html
 import plotly.graph_objects as go
 
-from web_components import make_loss_badge, make_weight_row
-from web_state import init_state, ACTIVATION_OPTIONS
+try:
+    from src.interface.web_components import make_loss_badge, make_weight_row
+    from src.interface.web_state import init_state, ACTIVATION_OPTIONS
+except ModuleNotFoundError:
+    from .web_components import make_loss_badge, make_weight_row
+    from .web_state import init_state, ACTIVATION_OPTIONS
 
 
 def _initial_selected_neuron_data():
@@ -74,7 +78,11 @@ def build_layout():
                             html.Div(
                                 [
                                     html.Span("LABEL", className="result-label"),
-                                    html.Div(id="display-label", children="1", className="result-value"),
+                                    html.Div(
+                                        id="display-label",
+                                        children=str(initial_state.get("label") if initial_state.get("label") is not None else "?"),
+                                        className="result-value",
+                                    ),
                                 ],
                                 className="result-card",
                             ),
@@ -83,7 +91,7 @@ def build_layout():
                                     html.Span("LOSS", className="result-label"),
                                     html.Div(
                                         id="display-loss",
-                                        children=make_loss_badge(0.003746),
+                                        children=make_loss_badge(initial_state.get("norm_loss")),
                                         className="result-value-loss",
                                     ),
                                 ],

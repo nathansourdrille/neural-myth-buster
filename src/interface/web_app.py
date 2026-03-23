@@ -7,8 +7,12 @@ import dash
 import dash_bootstrap_components as dbc
 from pathlib import Path
 
-from src.interface.web_callbacks import register_callbacks
-from src.interface.web_layout import build_layout
+try:
+    from src.interface.web_callbacks import register_callbacks
+    from src.interface.web_layout import build_layout
+except ModuleNotFoundError:
+    from .web_callbacks import register_callbacks
+    from .web_layout import build_layout
 
 app = dash.Dash(
     __name__,
