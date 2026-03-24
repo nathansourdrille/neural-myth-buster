@@ -98,10 +98,7 @@ def _build_backend_specs(state: dict) -> list[dict]:
         n_out = max(1, len(neurons))
 
         if idx == 0:
-            first_weights = []
-            if neurons:
-                first_weights = neurons[0].get("weights", []) or []
-            n_in = max(1, len(first_weights))
+            n_in = 2  # toujours 2 : features x,y des données moons
         else:
             n_in = max(1, int(prev_out or 1))
 
@@ -194,11 +191,15 @@ def _run_backend_iteration(state: dict) -> str:
     try:
         _sync_backend_from_state(state)
 
-        input_dim = max(1, len(layers[0]["neurons"][0].get("weights", []) or []))
+        # input_dim est toujours 2 : les données moons ont 2 features (x, y)
+        input_dim = 2
         output_dim = max(1, len(layers[-1].get("neurons", [])))
 
-        X = [[0.0] * input_dim, [1.0] * input_dim]
-        y = [[0.0] * output_dim, [1.0] * output_dim]
+        # Utilise de vrais points moons pour l'entraînement
+        import numpy as np
+        X_data, y_data = _make_moons_data(n_samples=200)
+        X = X_data.tolist()
+        y = [[float(v)] * output_dim for v in y_data]
 
         train_res = requests.post(
             f"{API_URL}/network/train",
@@ -211,7 +212,17 @@ def _run_backend_iteration(state: dict) -> str:
         final_loss = _safe_float(train_data.get("final_loss"), 0.0)
         state["loss"] = final_loss
         state["norm_loss"] = final_loss
-        state["loss_history"] = list(train_data.get("loss_history", []))[-40:]
+
+        # Accumuler la loss dans le state (ne pas écraser avec l'historique backend)
+        current_history = list(state.get("loss_history") or [])
+        backend_history = list(train_data.get("loss_history", []))
+        if len(backend_history) > len(current_history):
+            # Le backend a un historique plus long, on l'utilise
+            state["loss_history"] = backend_history[-40:]
+        else:
+            # On ajoute juste la nouvelle loss
+            current_history.append(final_loss)
+            state["loss_history"] = current_history[-40:]
 
         wh_res = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
         wh_res.raise_for_status()
@@ -234,6 +245,88 @@ def _run_backend_iteration(state: dict) -> str:
         return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
     except ValueError as exc:
         return str(exc)
+
+
+def _make_moons_data(n_samples: int = 200, noise: float = 0.15, seed: int = 42):
+    """Génère les données two-moons."""
+    import numpy as np
+    rng = np.random.RandomState(seed)
+    n_each = n_samples // 2
+    theta1 = rng.uniform(0, np.pi, n_each)
+    theta2 = rng.uniform(np.pi, 2 * np.pi, n_each)
+    X0 = np.column_stack([np.cos(theta1), np.sin(theta1)])
+    X1 = np.column_stack([1 - np.cos(theta2), 1 - np.sin(theta2)])
+    X0 += rng.normal(0, noise, X0.shape)
+    X1 += rng.normal(0, noise, X1.shape)
+    X = np.vstack([X0, X1])
+    y = np.array([0] * n_each + [1] * n_each)
+    return X, y
+
+
+def _moons_figure(state: dict) -> go.Figure:
+    """Graphique 2 moons avec decision boundary si le backend est disponible."""
+    import numpy as np
+
+    X, y = _make_moons_data()
+    fig = go.Figure()
+
+    # Points classe 0
+    mask0 = y == 0
+    fig.add_trace(go.Scatter(
+        x=X[mask0, 0].tolist(), y=X[mask0, 1].tolist(),
+        mode="markers",
+        marker=dict(color="#3498db", size=4, opacity=0.7),
+        showlegend=False,
+    ))
+    # Points classe 1
+    mask1 = y == 1
+    fig.add_trace(go.Scatter(
+        x=X[mask1, 0].tolist(), y=X[mask1, 1].tolist(),
+        mode="markers",
+        marker=dict(color="#e74c3c", size=4, opacity=0.7),
+        showlegend=False,
+    ))
+
+    # Decision boundary via l'API si disponible — grille 20x20 max pour éviter les timeouts
+    try:
+        xx = np.linspace(X[:, 0].min() - 0.3, X[:, 0].max() + 0.3, 20)
+        yy = np.linspace(X[:, 1].min() - 0.3, X[:, 1].max() + 0.3, 20)
+        grid_x, grid_y = np.meshgrid(xx, yy)
+        grid_flat = np.column_stack([grid_x.ravel(), grid_y.ravel()])  # 400 points
+
+        pred_res = requests.post(
+            f"{API_URL}/network/predict",
+            json={"X": grid_flat.tolist()},
+            timeout=1.0,  # timeout court pour ne pas bloquer l'UI
+        )
+        pred_res.raise_for_status()
+        preds = pred_res.json().get("predictions", [])
+        if preds:
+            Z = np.array([p[0] if isinstance(p, list) else p for p in preds]).reshape(grid_x.shape)
+            fig.add_trace(go.Heatmap(
+                x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
+                colorscale=[[0, "rgba(52,152,219,0.15)"], [1, "rgba(231,76,60,0.15)"]],
+                showscale=False,
+                zmin=0, zmax=1,
+            ))
+            fig.add_trace(go.Contour(
+                x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
+                showscale=False,
+                contours=dict(start=0.5, end=0.5, size=0.1, coloring="none"),
+                line=dict(color="#f39c12", width=2),
+            ))
+    except Exception:
+        pass  # backend indisponible ou lent → on affiche juste les points
+
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(10,10,20,0.6)",
+        margin=dict(l=0, r=0, t=0, b=0),
+        xaxis=dict(visible=False, fixedrange=True),
+        yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+        showlegend=False,
+    )
+    return fig
 
 
 def _loss_history_figure(state: dict) -> go.Figure:
@@ -557,3 +650,12 @@ def register_callbacks(app):
             state.get("notification", "Prêt"),
             activation,
         )
+
+    @app.callback(
+        Output("moons-graph", "figure"),
+        Input("store-state", "data"),
+        prevent_initial_call=False,
+    )
+    def update_moons(state):
+        """Callback indépendant pour le graphique 2 moons — ne bloque pas l'UI principale."""
+        return _moons_figure(state or {})

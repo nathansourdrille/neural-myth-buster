@@ -128,6 +128,28 @@ def build_layout():
                             ),
                             html.Div(
                                 [
+                                    html.Span("2 MOONS", className="result-label"),
+                                    dcc.Graph(
+                                        id="moons-graph",
+                                        config={"displayModeBar": False, "staticPlot": True},
+                                        style={"height": "220px", "width": "100%"},
+                                        figure=go.Figure(
+                                            layout=go.Layout(
+                                                paper_bgcolor="rgba(0,0,0,0)",
+                                                plot_bgcolor="rgba(0,0,0,0)",
+                                                margin=dict(l=0, r=0, t=0, b=0),
+                                                xaxis=dict(visible=False, fixedrange=True),
+                                                yaxis=dict(visible=False, fixedrange=True),
+                                                showlegend=False,
+                                            )
+                                        ),
+                                    ),
+                                ],
+                                className="result-card",
+                                style={"padding": "6px 4px"},
+                            ),
+                            html.Div(
+                                [
                                     html.Button(
                                         [html.Span("▶", style={"fontSize": "20px"})],
                                         id="btn-play",
