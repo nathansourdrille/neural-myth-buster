@@ -161,7 +161,8 @@ def build_network_figure(state: dict) -> go.Figure:
             text=["Output<br>(Y)"],
             textposition="middle center",
             textfont=dict(size=8, color="#333", family="DM Sans"),
-            hoverinfo="skip",
+            # hoverinfo="skip",
+            hovertemplate=f"<b>Output</b><br>Cliquer pour sélectionner<extra></extra>",
             showlegend=False,
         )
     )

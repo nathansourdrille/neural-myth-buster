@@ -114,14 +114,14 @@ def _now_hms() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
-def _get_layer_and_neuron_ids(state: dict, layer_idx: int, neuron_idx: int) -> tuple:
-    """Retourne (layer_id, neuron_id) à partir des indices"""
-    layers = _get_layers(state)
-    if layer_idx < len(layers) and neuron_idx < len(layers[layer_idx].get("neurons", [])):
-        layer_id = layers[layer_idx].get("id", layer_idx)
-        neuron_id = layers[layer_idx]["neurons"][neuron_idx].get("id", neuron_idx)
-        return layer_id, neuron_id
-    return None, None
+# def _get_layer_and_neuron_ids(state: dict, layer_idx: int, neuron_idx: int) -> tuple:
+#     """Retourne (layer_id, neuron_id) à partir des indices"""
+#     layers = _get_layers(state)
+#     if layer_idx < len(layers) and neuron_idx < len(layers[layer_idx].get("neurons", [])):
+#         layer_id = layers[layer_idx].get("id", layer_idx)
+#         neuron_id = layers[layer_idx]["neurons"][neuron_idx].get("id", neuron_idx)
+#         return layer_id, neuron_id
+#     return None, None
 
 
 def _get_layers(state: dict):
@@ -148,21 +148,6 @@ def _normalize_selection(state: dict):
     state["selected_layer"] = layer_idx
     state["selected_neuron"] = neuron_idx
     return layers, layer_idx, neuron_idx
-
-
-def _simulate_iteration(state: dict):
-    state["loss"] = max(0.0001, state["loss"] * (0.85 + random.random() * 0.3))
-    state["norm_loss"] = state["loss"]
-    state["label"] = random.choice([0, 1])
-    history = list(state.get("loss_history", []))
-    history.append(state["norm_loss"])
-    state["loss_history"] = history[-40:]
-
-    # Démo UI: génère un gradient par neurone après chaque itération
-    layers = _get_layers(state)
-    for layer in layers:
-        for neuron in layer.get("neurons", []):
-            neuron["gradient"] = round(random.uniform(-0.35, 0.35), 4)
 
 
 def _safe_float(value, default: float = 0.0) -> float:
@@ -464,7 +449,7 @@ def register_callbacks(app):
 
         state = dict(state)
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-        
+
         state["show_gradient"] = bool(gradient_toggle)
         state["loss_fn"] = loss_fn
 
@@ -481,7 +466,7 @@ def register_callbacks(app):
                     layers = _get_layers(state)
                 state["selected_neuron"] = max(0, len(layers[selected_layer_idx].get("neurons", [])) - 1) if selected_layer_idx < len(layers) else 0
                 toast_message = f"Neurone ajouté à la couche {selected_layer_idx}"
-        
+
         # Gestion suppression neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-neuron" and (remove_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
@@ -508,7 +493,7 @@ def register_callbacks(app):
             state["selected_layer"] = min(selected_layer_idx + 1, len(layers) - 1)
             state["selected_neuron"] = 0
             toast_message = f"Couche ajoutée après la couche {selected_layer_idx}"
-        
+
         # Gestion suppression couche
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-layer" and (remove_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
@@ -602,7 +587,7 @@ def register_callbacks(app):
             state["activation_value"] = activation
 
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-        
+
         if selected_layer_idx >= len(layers) or not layers[selected_layer_idx].get("neurons"):
             # État de secours si pas de couche/neurone
             weight_rows = []
@@ -620,7 +605,7 @@ def register_callbacks(app):
                 dw_i = _safe_float(dw_list[i], 0.0) if i < len(dw_list) else None
                 weight_rows.append(make_weight_row(i, w, dw_i, bool(gradient_toggle)))
             neuron_title = f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}"
-        
+
         loss_badge = make_loss_badge(state.get("norm_loss"))
 
         show_grad = bool(gradient_toggle)
