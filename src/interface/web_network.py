@@ -12,6 +12,11 @@ def build_network_figure(state: dict) -> go.Figure:
     hidden_layers = [layer.get("neurons", []) for layer in layers]
     n_layers = len(hidden_layers)
 
+    # Determine number of inputs from first layer's weight count
+    n_inputs = 1
+    if n_layers > 0 and hidden_layers[0]:
+        n_inputs = max(1, len(hidden_layers[0][0].get("weights", [1])))
+
     selected_layer = state.get("selected_layer", 0)
     selected_neuron = state.get("selected_neuron", 0)
     show_grad = state.get("show_gradient", False)
@@ -23,9 +28,10 @@ def build_network_figure(state: dict) -> go.Figure:
     else:
         hidden_x = []
 
-    nodes = {"input": {"x": x_input, "y": 0.5}, "output": {"x": x_output, "y": 0.5}}
-
     traces = []
+
+    # Input node positions
+    input_ys = _spread(n_inputs)
 
     layer_positions = []
     for layer_idx, neurons in enumerate(hidden_layers):
@@ -33,34 +39,38 @@ def build_network_figure(state: dict) -> go.Figure:
         layer_positions.append(ys)
 
     if n_layers == 0:
-        traces.append(
-            go.Scatter(
-                x=[x_input, x_output],
-                y=[0.5, 0.5],
-                mode="lines",
-                line=dict(color="#666", width=1.2, dash="dot"),
-                hoverinfo="skip",
-                showlegend=False,
+        for iy in input_ys:
+            traces.append(
+                go.Scatter(
+                    x=[x_input, x_output],
+                    y=[iy, 0.5],
+                    mode="lines",
+                    line=dict(color="#666", width=1.2, dash="dot"),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
             )
-        )
     else:
+        # Input → Layer 0 edges (one per input×neuron pair)
         first_ys = layer_positions[0]
         for neuron_idx, y in enumerate(first_ys):
             grad_val = None
             neuron = hidden_layers[0][neuron_idx] if neuron_idx < len(hidden_layers[0]) else {}
             if show_grad and neuron.get("gradient") is not None:
-                grad_val = neuron.get("gradient")
+                g = neuron["gradient"]
+                grad_val = g.get("db", 0) if isinstance(g, dict) else g
             color, width = _edge_style(grad_val, show_grad)
-            traces.append(
-                go.Scatter(
-                    x=[x_input, hidden_x[0]],
-                    y=[0.5, y],
-                    mode="lines",
-                    line=dict(color=color, width=width, dash="dot"),
-                    hoverinfo="skip",
-                    showlegend=False,
+            for iy in input_ys:
+                traces.append(
+                    go.Scatter(
+                        x=[x_input, hidden_x[0]],
+                        y=[iy, y],
+                        mode="lines",
+                        line=dict(color=color, width=width, dash="dot"),
+                        hoverinfo="skip",
+                        showlegend=False,
+                    )
                 )
-            )
 
         for layer_idx in range(1, n_layers):
             prev_ys = layer_positions[layer_idx - 1]
@@ -69,7 +79,8 @@ def build_network_figure(state: dict) -> go.Figure:
                 grad_val = None
                 neuron = hidden_layers[layer_idx][neuron_idx] if neuron_idx < len(hidden_layers[layer_idx]) else {}
                 if show_grad and neuron.get("gradient") is not None:
-                    grad_val = neuron.get("gradient")
+                    g = neuron["gradient"]
+                    grad_val = g.get("db", 0) if isinstance(g, dict) else g
                 color, width = _edge_style(grad_val, show_grad)
                 for py in prev_ys:
                     traces.append(
@@ -83,13 +94,19 @@ def build_network_figure(state: dict) -> go.Figure:
                         )
                     )
 
-        for y in layer_positions[-1]:
+        for neuron_idx, y in enumerate(layer_positions[-1]):
+            grad_val = None
+            neuron = hidden_layers[-1][neuron_idx] if neuron_idx < len(hidden_layers[-1]) else {}
+            if show_grad and neuron.get("gradient") is not None:
+                g = neuron["gradient"]
+                grad_val = g.get("db", 0) if isinstance(g, dict) else g
+            color, width = _edge_style(grad_val, show_grad)
             traces.append(
                 go.Scatter(
                     x=[hidden_x[-1], x_output],
                     y=[y, 0.5],
                     mode="lines",
-                    line=dict(color="#666", width=1.2, dash="dot"),
+                    line=dict(color=color, width=width, dash="dot"),
                     hoverinfo="skip",
                     showlegend=False,
                 )
@@ -118,19 +135,22 @@ def build_network_figure(state: dict) -> go.Figure:
                     )
                 )
 
-    traces.append(
-        go.Scatter(
-            x=[x_input],
-            y=[0.5],
-            mode="markers+text",
-            marker=dict(size=36, color="#2ecc71", symbol="circle", line=dict(color="#27ae60", width=2)),
-            text=["INPUT<br>(X)"],
-            textposition="middle center",
-            textfont=dict(size=8, color="white", family="Space Mono, monospace"),
-            hoverinfo="skip",
-            showlegend=False,
+    # Draw input nodes
+    for i, iy in enumerate(input_ys):
+        label = f"X{i+1}" if n_inputs > 1 else "INPUT<br>(X)"
+        traces.append(
+            go.Scatter(
+                x=[x_input],
+                y=[iy],
+                mode="markers+text",
+                marker=dict(size=30 if n_inputs > 1 else 36, color="#2ecc71", symbol="circle", line=dict(color="#27ae60", width=2)),
+                text=[label],
+                textposition="middle center",
+                textfont=dict(size=8, color="white", family="Space Mono, monospace"),
+                hoverinfo="skip",
+                showlegend=False,
+            )
         )
-    )
 
     traces.append(
         go.Scatter(

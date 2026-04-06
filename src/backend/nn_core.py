@@ -99,12 +99,21 @@ class DenseLayerVectorized:
 
     def to_dict(self) -> dict:
         """Serialize layer state for the API / frontend."""
+        has_grads = (
+            hasattr(self, 'dW') and self.dW is not None
+            and hasattr(self, 'db') and self.db is not None
+            and self.dW.shape == self.W.shape
+            and self.db.shape == self.b.shape
+        )
         return {
             "activation": self.activation.__class__.__name__,
             "neurons": [{"id" : i,
                          "weights": [w for w in self.W[:, i]],
                          "biase": self.b[i],
-                         "gradient" : None
+                         "gradient": {
+                             "dW": [round(float(self.dW[j, i]), 6) for j in range(self.dW.shape[0])],
+                             "db": round(float(self.db[i]), 6),
+                         } if has_grads else None
                          } for i in range(len(self.b))]
         }
 

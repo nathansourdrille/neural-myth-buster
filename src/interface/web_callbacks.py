@@ -21,6 +21,95 @@ API_URL = os.getenv("NMB_API_URL", "http://127.0.0.1:8000")
 REQUEST_TIMEOUT_S = 2.5
 
 
+def _push_single_weight(state: dict, layer_idx: int, neuron_idx: int, weight_idx: int, value: float):
+    """Send a single weight change to the backend."""
+    try:
+        requests.patch(
+            f"{API_URL}/network/weights/single",
+            json={
+                "layer_index": layer_idx,
+                "neuron_index": neuron_idx,
+                "weight_index": weight_idx,
+                "value": value,
+            },
+            timeout=REQUEST_TIMEOUT_S,
+        )
+    except requests.RequestException:
+        pass  # Backend may not be running
+
+
+def _backend_add_neuron(layer_idx: int):
+    """Tell the backend to add a neuron. Returns network dict or None."""
+    try:
+        r = requests.post(
+            f"{API_URL}/network/neuron/add",
+            json={"layer_index": layer_idx},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        r.raise_for_status()
+        return r.json().get("network")
+    except requests.RequestException:
+        return None
+
+
+def _backend_remove_neuron(layer_idx: int, neuron_idx: int):
+    """Tell the backend to remove a neuron. Returns network dict or None."""
+    try:
+        r = requests.post(
+            f"{API_URL}/network/neuron/remove",
+            json={"layer_index": layer_idx, "neuron_index": neuron_idx},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        r.raise_for_status()
+        return r.json().get("network")
+    except requests.RequestException:
+        return None
+
+
+def _backend_add_layer(after_layer_idx: int, n_neurons: int = 2, activation: str = "sigmoid"):
+    """Tell the backend to insert a new layer. Returns network dict or None."""
+    try:
+        r = requests.post(
+            f"{API_URL}/network/layer/add",
+            json={
+                "after_layer_index": after_layer_idx,
+                "n_neurons": n_neurons,
+                "activation": activation,
+            },
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        r.raise_for_status()
+        return r.json().get("network")
+    except requests.RequestException:
+        return None
+
+
+def _backend_remove_layer(layer_idx: int):
+    """Tell the backend to remove a layer. Returns network dict or None."""
+    try:
+        r = requests.post(
+            f"{API_URL}/network/layer/remove",
+            json={"layer_index": layer_idx},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+        r.raise_for_status()
+        return r.json().get("network")
+    except requests.RequestException:
+        return None
+
+
+def _backend_update_activation(layer_idx: int, activation: str):
+    """Tell the backend to change a layer's activation function."""
+    try:
+        requests.patch(
+            f"{API_URL}/network/activation",
+            json={"layer_index": layer_idx, "activation": activation},
+            timeout=REQUEST_TIMEOUT_S,
+        )
+    except requests.RequestException:
+        pass
+
+
 def _now_hms() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
@@ -186,6 +275,56 @@ def _apply_backend_weights_snapshot(state: dict, snapshot: dict):
             neuron["gradient"] = None
 
 
+def _apply_backend_network(state: dict, network: dict):
+    """Apply a full network dict (from to_dict()) to the frontend state,
+    including weights and gradients."""
+    backend_layers = network.get("layers", [])
+    layers = _get_layers(state)
+
+    for layer_idx, layer in enumerate(layers):
+        if layer_idx >= len(backend_layers):
+            break
+        b_layer = backend_layers[layer_idx]
+        b_neurons = b_layer.get("neurons", [])
+        neurons = layer.get("neurons", [])
+
+        for neuron_idx, neuron in enumerate(neurons):
+            if neuron_idx >= len(b_neurons):
+                break
+            bn = b_neurons[neuron_idx]
+            neuron["weights"] = [round(_safe_float(w, 0.0), 4) for w in bn.get("weights", [])]
+            neuron["bias"] = round(_safe_float(bn.get("biase", 0.0), 0.0), 4)
+            neuron["gradient"] = bn.get("gradient")  # dict {"dW": [...], "db": float} or None
+
+
+def _rebuild_state_from_backend(state: dict, network: dict):
+    """Fully replace state layers from a backend network dict (to_dict()).
+
+    Unlike _apply_backend_network, this handles layer/neuron count changes
+    so the frontend always mirrors the backend after structural operations."""
+    backend_layers = network.get("layers", [])
+    new_layers = []
+    for layer_idx, b_layer in enumerate(backend_layers):
+        b_neurons = b_layer.get("neurons", [])
+        neurons = []
+        for neuron_idx, bn in enumerate(b_neurons):
+            neurons.append({
+                "id": neuron_idx,
+                "weights": [round(_safe_float(w, 0.0), 4) for w in bn.get("weights", [])],
+                "bias": round(_safe_float(bn.get("biase", 0.0), 0.0), 4),
+                "gradient": bn.get("gradient"),
+            })
+        act = b_layer.get("activation", "sigmoid")
+        if isinstance(act, str):
+            act = act.lower()
+        new_layers.append({
+            "id": layer_idx,
+            "activation": act,
+            "neurons": neurons,
+        })
+    state["layers"] = new_layers
+
+
 def _run_backend_iteration(state: dict) -> str:
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
@@ -200,24 +339,26 @@ def _run_backend_iteration(state: dict) -> str:
         X = [[0.0] * input_dim, [1.0] * input_dim]
         y = [[0.0] * output_dim, [1.0] * output_dim]
 
-        train_res = requests.post(
-            f"{API_URL}/network/train",
-            json={"X": X, "y": y, "epochs": 1, "lr": 0.05, "loss": "bce"},
+        # Use the new /network/step endpoint — single iteration with gradients
+        step_res = requests.post(
+            f"{API_URL}/network/step",
+            json={"X": X, "y": y, "lr": 0.05, "loss": "bce"},
             timeout=REQUEST_TIMEOUT_S,
         )
-        train_res.raise_for_status()
-        train_data = train_res.json()
+        step_res.raise_for_status()
+        step_data = step_res.json()
 
-        final_loss = _safe_float(train_data.get("final_loss"), 0.0)
+        final_loss = _safe_float(step_data.get("loss"), 0.0)
         state["loss"] = final_loss
         state["norm_loss"] = final_loss
-        state["loss_history"] = list(train_data.get("loss_history", []))[-40:]
+        history = list(state.get("loss_history", []))
+        history.append(final_loss)
+        state["loss_history"] = history[-40:]
 
-        wh_res = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
-        wh_res.raise_for_status()
-        weight_history = wh_res.json().get("weight_history", [])
-        if weight_history:
-            _apply_backend_weights_snapshot(state, weight_history[-1])
+        # Apply weights + gradients from the response
+        network = step_data.get("network", {})
+        if network:
+            _apply_backend_network(state, network)
 
         pred_res = requests.post(
             f"{API_URL}/network/predict",
@@ -334,106 +475,51 @@ def register_callbacks(app):
         if isinstance(triggered_id, str) and triggered_id == "btn-add-neuron" and (add_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
             if selected_layer_idx < len(layers):
-                current_layer = layers[selected_layer_idx]
-                neurons = current_layer.get("neurons", [])
-                
-                # Nombre de poids = nombre de neurones de la couche précédente
-                num_weights = 1
-                if selected_layer_idx > 0:
-                    prev_layer = layers[selected_layer_idx - 1]
-                    prev_neurons = prev_layer.get("neurons", [])
-                    num_weights = len(prev_neurons)
-                
-                # Créer nouveau neurone avec poids aléatoires
-                new_neuron_id = max([n.get("id", -1) for n in neurons] + [-1]) + 1
-                new_weights = [round(random.uniform(-1, 1), 4) for _ in range(num_weights)]
-                new_neuron = {
-                    "id": new_neuron_id,
-                    "weights": new_weights,
-                    "bias": round(random.uniform(-1, 1), 4),
-                    "gradient": None,
-                }
-                neurons.append(new_neuron)
-                
-                # Mettre à jour les poids de la couche suivante
-                if selected_layer_idx + 1 < len(layers):
-                    next_layer = layers[selected_layer_idx + 1]
-                    next_neurons = next_layer.get("neurons", [])
-                    for next_neuron in next_neurons:
-                        next_weights = next_neuron.get("weights", [])
-                        next_weights.append(round(random.uniform(-1, 1), 4))
-                
-                state["selected_neuron"] = len(neurons) - 1
-                toast_message = f"Neurone {new_neuron_id} ajouté à la couche {current_layer['id']}"
+                network = _backend_add_neuron(selected_layer_idx)
+                if network:
+                    _rebuild_state_from_backend(state, network)
+                    layers = _get_layers(state)
+                state["selected_neuron"] = max(0, len(layers[selected_layer_idx].get("neurons", [])) - 1) if selected_layer_idx < len(layers) else 0
+                toast_message = f"Neurone ajouté à la couche {selected_layer_idx}"
         
         # Gestion suppression neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-neuron" and (remove_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
             if selected_layer_idx < len(layers):
-                current_layer = layers[selected_layer_idx]
-                neurons = current_layer.get("neurons", [])
-                
-                if len(neurons) > 1:  # Garder au moins 1 neurone
-                    removed_neuron = neurons.pop(selected_neuron_idx)
-                    
-                    # Supprimer le poids correspondant dans la couche suivante
-                    if selected_layer_idx + 1 < len(layers):
-                        next_layer = layers[selected_layer_idx + 1]
-                        next_neurons = next_layer.get("neurons", [])
-                        for next_neuron in next_neurons:
-                            next_weights = next_neuron.get("weights", [])
-                            if selected_neuron_idx < len(next_weights):
-                                next_weights.pop(selected_neuron_idx)
-                    
-                    # Réajuster la sélection
-                    if state["selected_neuron"] >= len(neurons):
-                        state["selected_neuron"] = max(0, len(neurons) - 1)
-                    
-                    toast_message = f"Neurone {removed_neuron.get('id')} supprimé de la couche {current_layer['id']}"
+                neurons = layers[selected_layer_idx].get("neurons", [])
+                if len(neurons) > 1:
+                    network = _backend_remove_neuron(selected_layer_idx, selected_neuron_idx)
+                    if network:
+                        _rebuild_state_from_backend(state, network)
+                        layers = _get_layers(state)
+                    if state["selected_neuron"] >= len(layers[selected_layer_idx].get("neurons", [])):
+                        state["selected_neuron"] = max(0, len(layers[selected_layer_idx].get("neurons", [])) - 1)
+                    toast_message = f"Neurone supprimé de la couche {selected_layer_idx}"
                 else:
                     toast_message = "Impossible: chaque couche doit avoir au moins 1 neurone"
 
         # Gestion ajout couche
         if isinstance(triggered_id, str) and triggered_id == "btn-add-layer" and (add_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            
-            # Créer une nouvelle couche avec 2 neurones par défaut
-            num_weights = len(layers[selected_layer_idx]["neurons"]) if selected_layer_idx < len(layers) else 1
-            new_layer_id = max([l.get("id", -1) for l in layers] + [-1]) + 1
-            new_neurons = []
-            for n in range(2):
-                new_neuron_id = max([neuron.get("id", -1) for layer in layers for neuron in layer.get("neurons", [])] + [-1]) + 1
-                new_neuron = {
-                    "id": new_neuron_id,
-                    "weights": [round(random.uniform(-1, 1), 4) for _ in range(num_weights)],
-                    "bias": round(random.uniform(-1, 1), 4),
-                    "gradient": None,
-                }
-                new_neurons.append(new_neuron)
-            
-            new_layer = {
-                "id": new_layer_id,
-                "activation": "sigmoid",
-                "neurons": new_neurons,
-            }
-            layers.append(new_layer)
-            
-            state["selected_layer"] = len(layers) - 1
+            network = _backend_add_layer(selected_layer_idx, n_neurons=2, activation="sigmoid")
+            if network:
+                _rebuild_state_from_backend(state, network)
+                layers = _get_layers(state)
+            state["selected_layer"] = min(selected_layer_idx + 1, len(layers) - 1)
             state["selected_neuron"] = 0
-            toast_message = f"Couche {new_layer_id} ajoutée avec 2 neurones"
+            toast_message = f"Couche ajoutée après la couche {selected_layer_idx}"
         
         # Gestion suppression couche
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-layer" and (remove_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            
-            if len(layers) > 1:  # Garder au moins 1 couche
-                removed_layer = layers.pop(selected_layer_idx)
-                
-                # Réajuster la sélection
+            if len(layers) > 1:
+                network = _backend_remove_layer(selected_layer_idx)
+                if network:
+                    _rebuild_state_from_backend(state, network)
+                    layers = _get_layers(state)
                 if state["selected_layer"] >= len(layers):
                     state["selected_layer"] = max(0, len(layers) - 1)
-                
-                toast_message = f"Couche {removed_layer.get('id')} supprimée"
+                toast_message = f"Couche {selected_layer_idx} supprimée"
             else:
                 toast_message = "Impossible: il doit rester au moins 1 couche"
 
@@ -481,9 +567,11 @@ def register_callbacks(app):
                 if 0 <= weight_idx < len(neuron_weights):
                     if btn_type == "btn-plus" and trigger_prop == "n_clicks":
                         neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 4)
+                        _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
                         toast_message = f"w{weight_idx} augmenté"
                     elif btn_type == "btn-minus" and trigger_prop == "n_clicks":
                         neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 4)
+                        _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
                         toast_message = f"w{weight_idx} diminué"
                     elif btn_type == "weight-input" and trigger_prop == "value":
                         raw_value = None
@@ -492,6 +580,7 @@ def register_callbacks(app):
                         if raw_value is not None:
                             try:
                                 neuron_weights[weight_idx] = round(float(raw_value), 4)
+                                _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
                                 toast_message = f"w{weight_idx} édité"
                             except (ValueError, TypeError):
                                 pass
@@ -500,12 +589,17 @@ def register_callbacks(app):
 
         # Gestion activation par couche
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-        if selected_layer_idx < len(layers):
-            current_layer = layers[selected_layer_idx]
-            current_layer["activation"] = activation
+        if isinstance(triggered_id, str) and triggered_id == "select-activation":
+            # User changed activation dropdown — update state and backend
+            if selected_layer_idx < len(layers):
+                current_layer = layers[selected_layer_idx]
+                current_layer["activation"] = activation
+                state["activation_value"] = activation
+                _backend_update_activation(selected_layer_idx, activation)
+        elif selected_layer_idx < len(layers):
+            # Reading activation from the selected layer (e.g. after clicking a neuron)
+            activation = layers[selected_layer_idx].get("activation", "sigmoid").lower()
             state["activation_value"] = activation
-        else:
-            activation = state.get("activation_value", "sigmoid")
 
         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
         
@@ -517,19 +611,29 @@ def register_callbacks(app):
         else:
             neuron = layers[selected_layer_idx]["neurons"][selected_neuron_idx]
             weights = neuron.get("weights", [])
-            gradient = neuron.get("gradient")
-            
-            weight_rows = [make_weight_row(i, w, gradient, bool(gradient_toggle)) for i, w in enumerate(weights)]
+            gradient = neuron.get("gradient")  # dict {"dW": [...], "db": float} or None
+
+            # Pass per-weight gradient (dW[i]) to each weight row
+            dw_list = gradient.get("dW", []) if isinstance(gradient, dict) else []
+            weight_rows = []
+            for i, w in enumerate(weights):
+                dw_i = _safe_float(dw_list[i], 0.0) if i < len(dw_list) else None
+                weight_rows.append(make_weight_row(i, w, dw_i, bool(gradient_toggle)))
             neuron_title = f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}"
         
         loss_badge = make_loss_badge(state.get("norm_loss"))
 
         show_grad = bool(gradient_toggle)
-        if show_grad and gradient is not None:
-            direction = "tourner +" if gradient > 0 else "tourner −"
+        if show_grad and gradient is not None and isinstance(gradient, dict):
+            db_val = _safe_float(gradient.get("db"), 0.0)
+            dw_vals = gradient.get("dW", [])
+            direction = "tourner +" if db_val > 0 else "tourner −"
+            dw_str = ", ".join(f"{_safe_float(v, 0.0):.4f}" for v in dw_vals)
             grad_html = html.Div(
                 [
-                    html.Span(f"∇ = {gradient:.4f}", style={"color": "#3498db" if gradient > 0 else "#e74c3c"}),
+                    html.Span(f"∇b = {db_val:.4f}", style={"color": "#3498db" if db_val > 0 else "#e74c3c"}),
+                    html.Br(),
+                    html.Span(f"∇W = [{dw_str}]", style={"color": "#aaa", "fontSize": "10px", "fontFamily": "Space Mono"}),
                     html.Br(),
                     html.Span(direction, style={"color": "#888"}),
                 ]

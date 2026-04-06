@@ -159,12 +159,64 @@ def init_state(mlp=None) -> dict:
     """Retourne l'état initial.
  
     - Si un objet MLP est fourni : construit le state depuis le back-end.
-    - Sinon : retourne MOCK_STATE (développement) ou DEFAULT_STATE (prod).
- 
-    Pour passer en mode prod sans réseau par défaut, remplacer MOCK_STATE
-    par DEFAULT_STATE dans le return ci-dessous.
+    - Sinon : crée un MLP par défaut directement (pas de HTTP, car le
+      serveur n'est pas encore démarré au moment de l'import Dash).
     """
     if mlp is not None:
         return make_mlp_state(mlp)
-    # Phase de développement : on part avec un état préchargé
-    return MOCK_STATE
+
+    # Créer le réseau directement en mémoire (même processus que le backend)
+    from src.backend.nn_core import DenseLayerVectorized, MultiLayerPerceptron, Sigmoid, ReLU
+    from src.backend.state_manager import set_mlp, get_mlp
+
+    # Réutiliser le MLP existant s'il y en a déjà un (évite de recréer à chaque appel)
+    existing = get_mlp()
+    if existing is not None:
+        new_mlp = existing
+    else:
+        default_layers = [
+            DenseLayerVectorized(n_in=3, n_out=4, activation=Sigmoid()),
+            DenseLayerVectorized(n_in=4, n_out=2, activation=ReLU()),
+        ]
+        new_mlp = MultiLayerPerceptron(default_layers)
+        set_mlp(new_mlp)
+
+    # Construire le state UI depuis l'objet MLP réel
+    layers = []
+    for i, layer_obj in enumerate(new_mlp.layers):
+        layer_dict = layer_obj.to_dict()
+        layers.append({
+            "id": i,
+            "activation": layer_dict["activation"].lower(),
+            "neurons": [
+                {
+                    "id": n["id"],
+                    "weights": [round(float(w), 4) for w in n["weights"]],
+                    "bias": round(float(n["biase"]), 4),
+                    "gradient": n.get("gradient"),
+                }
+                for n in layer_dict["neurons"]
+            ],
+        })
+
+    print(f"[WEIGHTS] init_state — real MLP created with {len(layers)} layers")
+    for i, l in enumerate(layers):
+        print(f"[WEIGHTS]   Layer {i}: {len(l['neurons'])} neurons, activation={l['activation']}")
+        for n in l["neurons"]:
+            print(f"[WEIGHTS]     Neuron {n['id']}: weights={n['weights']}, bias={n['bias']}")
+
+    return {
+        "label": None,
+        "loss": None,
+        "norm_loss": None,
+        "loss_history": [],
+        "layers": layers,
+        "selected_layer": 0,
+        "selected_neuron": 0,
+        "show_gradient": False,
+        "loss_fn": DEFAULT_LOSS,
+        "auto_run": False,
+        "interval_ms": 900,
+        "notification": "Poids réels chargés.",
+        "initialized": True,
+    }

@@ -75,6 +75,8 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
 
 def make_loss_badge(norm_loss: float) -> html.Div:
     """Badge loss coloré selon la valeur."""
+    if norm_loss is None:
+        norm_loss = 0.0
     if norm_loss < 0.01:
         color, bg = "#2ecc71", "#0d2a1a"
         grade = "Excellent"

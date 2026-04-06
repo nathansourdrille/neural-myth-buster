@@ -11,8 +11,7 @@ except ModuleNotFoundError:
     from .web_state import init_state, ACTIVATION_OPTIONS
 
 
-def _initial_selected_neuron_data():
-    initial_state = init_state()
+def _initial_selected_neuron_data(initial_state: dict):
     layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
     selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
     neurons = layers[selected_layer].get("neurons", [])
@@ -24,7 +23,13 @@ def _initial_selected_neuron_data():
 
 def build_layout():
     initial_state = init_state()
-    selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data()
+    selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data(initial_state)
+
+    # Read the real activation of the initially selected layer
+    layers = initial_state.get("layers", [])
+    initial_activation = "sigmoid"
+    if selected_layer < len(layers):
+        initial_activation = layers[selected_layer].get("activation", "sigmoid").lower()
 
     return html.Div(
         [
@@ -210,7 +215,7 @@ def build_layout():
                                             {"label": "ReLU", "value": "relu"},
                                             {"label": "Tanh", "value": "tanh"},
                                         ],
-                                        value="sigmoid",
+                                        value=initial_activation,
                                         clearable=False,
                                         className="dash-dropdown",
                                     ),

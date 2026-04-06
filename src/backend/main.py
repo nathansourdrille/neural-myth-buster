@@ -78,6 +78,13 @@ class WeightUpdate(BaseModel):
     weights: list[list[float]] | None = None
     biases: list[float] | None = None
 
+class SingleWeightUpdate(BaseModel):
+    """Body for PATCH /network/weights/single."""
+    layer_index: int
+    neuron_index: int
+    weight_index: int
+    value: float
+
 class TrainRequest(BaseModel):
     """Body for POST /network/train."""
     X: list[list[float]]
@@ -89,6 +96,37 @@ class TrainRequest(BaseModel):
 class PredictRequest(BaseModel):
     """Body for POST /network/predict."""
     X: list[list[float]]
+
+class AddNeuronRequest(BaseModel):
+    """Body for POST /network/neuron/add."""
+    layer_index: int
+
+class RemoveNeuronRequest(BaseModel):
+    """Body for POST /network/neuron/remove."""
+    layer_index: int
+    neuron_index: int
+
+class AddLayerRequest(BaseModel):
+    """Body for POST /network/layer/add."""
+    after_layer_index: int
+    n_neurons: int = 2
+    activation: str = "sigmoid"
+
+class RemoveLayerRequest(BaseModel):
+    """Body for POST /network/layer/remove."""
+    layer_index: int
+
+class ActivationUpdate(BaseModel):
+    """Body for PATCH /network/activation."""
+    layer_index: int
+    activation: str
+
+class StepRequest(BaseModel):
+    """Body for POST /network/step — single training iteration."""
+    X: list[list[float]]
+    y: list[list[float]]
+    lr: float = 0.05
+    loss: str = "bce"
 
 # --- Response Models ---
 class NetworkResponse(BaseModel):
@@ -116,6 +154,23 @@ class WeightHistoryResponse(BaseModel):
 class LossHistoryResponse(BaseModel):
     status: str
     loss_history: list[float]
+
+
+# ---------------------------------------------------------------------------
+# Console logging helper
+# ---------------------------------------------------------------------------
+
+def _log_all_weights(mlp: MultiLayerPerceptron, context: str = ""):
+    """Print weights per neuron (incoming weights) to mirror the frontend."""
+    print(f"\n[WEIGHTS] === {context} ===")
+    for i, layer in enumerate(mlp.layers):
+        n_neurons = layer.W.shape[1]
+        print(f"[WEIGHTS]  Layer {i} ({layer.activation.__class__.__name__}): {n_neurons} neuron(s)")
+        for j in range(n_neurons):
+            w_in = layer.W[:, j].tolist()
+            b_val = layer.b[j]
+            print(f"[WEIGHTS]    Neuron {j}: weights={w_in}, bias={b_val}")
+    print(f"[WEIGHTS] === end ===\n")
 
 
 # ---------------------------------------------------------------------------
@@ -156,23 +211,25 @@ def create_network(body: NetworkCreate):
 
     mlp = MultiLayerPerceptron(dense_layers)
     set_mlp(mlp)
+    _log_all_weights(mlp, "POST /network — network created")
     return {
         "status": "success",
         "network": mlp.to_dict()
     }
 
 
-# @app.get("/network", tags=["network"], response_model=NetworkResponse)
-# def get_network():
-#     """Return the current MLP architecture with its weights."""
-#     mlp = get_mlp()
+@app.get("/network/weights", tags=["network"])
+def get_current_weights():
+    """Return the current MLP weights (live, not history)."""
+    mlp = get_mlp()
 
-#     if mlp is None:
-#         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
-#     return {
-#         "status": "success",
-#         "network": mlp.to_dict(),
-#     }
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
+    _log_all_weights(mlp, "GET /network/weights")
+    return {
+        "status": "success",
+        "network": mlp.to_dict(),
+    }
 
 
 @app.patch("/network/weights", tags=["network"], response_model=LayerUpdateResponse)
@@ -216,9 +273,66 @@ def update_weights(body: WeightUpdate):
             )
         layer.b = new_b
 
+    _log_all_weights(mlp, f"PATCH /network/weights — layer {body.layer_index} updated")
     return {
         "status": "success",
         "updated_layer": layer.to_dict(),
+    }
+
+
+@app.patch("/network/weights/single", tags=["network"])
+def update_single_weight(body: SingleWeightUpdate):
+    """
+    Update a single weight in the network.
+
+    Send a JSON body with:
+        - layer_index: int   (0-based)
+        - neuron_index: int  (0-based, column in W)
+        - weight_index: int  (0-based, row in W)
+        - value: float       (new weight value)
+    """
+    mlp = get_mlp()
+
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
+
+    if body.layer_index < 0 or body.layer_index >= len(mlp.layers):
+        raise HTTPException(
+            status_code=400,
+            detail=f"layer_index must be between 0 and {len(mlp.layers) - 1}",
+        )
+
+    layer = mlp.layers[body.layer_index]
+
+    if body.weight_index < 0 or body.weight_index >= layer.W.shape[0]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"weight_index must be between 0 and {layer.W.shape[0] - 1}",
+        )
+
+    if body.neuron_index < 0 or body.neuron_index >= layer.W.shape[1]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"neuron_index must be between 0 and {layer.W.shape[1] - 1}",
+        )
+
+    old_value = float(layer.W[body.weight_index, body.neuron_index])
+    layer.W[body.weight_index, body.neuron_index] = body.value
+
+    print(f"[WEIGHTS] PATCH single — layer {body.layer_index}, "
+          f"neuron {body.neuron_index}, weight {body.weight_index}: "
+          f"{old_value:.6f} → {body.value:.6f}")
+    _log_all_weights(mlp, "PATCH /network/weights/single")
+
+    return {
+        "status": "success",
+        "updated_weight": {
+            "layer_index": body.layer_index,
+            "neuron_index": body.neuron_index,
+            "weight_index": body.weight_index,
+            "old_value": old_value,
+            "new_value": body.value,
+        },
     }
 
 
@@ -313,6 +427,183 @@ def get_loss_history():
         "status": "success",
         "loss_history": mlp.get_loss_history()
     }
+
+# ---------------------------------------------------------------------------
+# Neuron & Layer manipulation
+# ---------------------------------------------------------------------------
+
+@app.post("/network/neuron/add", tags=["network"])
+def add_neuron(body: AddNeuronRequest):
+    """Add a neuron to the specified layer."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    if body.layer_index < 0 or body.layer_index >= len(mlp.layers):
+        raise HTTPException(status_code=400, detail=f"layer_index must be 0..{len(mlp.layers)-1}")
+
+    layer = mlp.layers[body.layer_index]
+
+    # Add column to W and element to b
+    new_col = np.random.randn(layer.W.shape[0], 1)
+    layer.W = np.hstack([layer.W, new_col])
+    layer.b = np.append(layer.b, 0.0)
+
+    # Next layer gets an extra input row
+    if body.layer_index + 1 < len(mlp.layers):
+        nxt = mlp.layers[body.layer_index + 1]
+        new_row = np.random.randn(1, nxt.W.shape[1])
+        nxt.W = np.vstack([nxt.W, new_row])
+
+    _log_all_weights(mlp, f"POST /network/neuron/add — layer {body.layer_index}")
+    return {"status": "success", "network": mlp.to_dict()}
+
+
+@app.post("/network/neuron/remove", tags=["network"])
+def remove_neuron(body: RemoveNeuronRequest):
+    """Remove a neuron from the specified layer."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    if body.layer_index < 0 or body.layer_index >= len(mlp.layers):
+        raise HTTPException(status_code=400, detail=f"layer_index must be 0..{len(mlp.layers)-1}")
+
+    layer = mlp.layers[body.layer_index]
+    if layer.W.shape[1] <= 1:
+        raise HTTPException(status_code=400, detail="Cannot remove last neuron in a layer.")
+    if body.neuron_index < 0 or body.neuron_index >= layer.W.shape[1]:
+        raise HTTPException(status_code=400, detail=f"neuron_index must be 0..{layer.W.shape[1]-1}")
+
+    layer.W = np.delete(layer.W, body.neuron_index, axis=1)
+    layer.b = np.delete(layer.b, body.neuron_index)
+
+    # Remove corresponding input from next layer
+    if body.layer_index + 1 < len(mlp.layers):
+        nxt = mlp.layers[body.layer_index + 1]
+        nxt.W = np.delete(nxt.W, body.neuron_index, axis=0)
+
+    _log_all_weights(mlp, f"POST /network/neuron/remove — layer {body.layer_index}, neuron {body.neuron_index}")
+    return {"status": "success", "network": mlp.to_dict()}
+
+
+@app.post("/network/layer/add", tags=["network"])
+def add_layer(body: AddLayerRequest):
+    """Insert a new layer after the specified index."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    if body.after_layer_index < 0 or body.after_layer_index >= len(mlp.layers):
+        raise HTTPException(status_code=400, detail=f"after_layer_index must be 0..{len(mlp.layers)-1}")
+
+    act_key = body.activation.lower()
+    if act_key not in ACTIVATIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown activation '{body.activation}'.")
+
+    prev_n_out = mlp.layers[body.after_layer_index].W.shape[1]
+    new_layer = DenseLayerVectorized(
+        n_in=prev_n_out, n_out=body.n_neurons, activation=ACTIVATIONS[act_key]()
+    )
+    insert_idx = body.after_layer_index + 1
+
+    # Adjust input dimension of the layer that follows
+    if insert_idx < len(mlp.layers):
+        nxt = mlp.layers[insert_idx]
+        nxt.W = np.random.randn(body.n_neurons, nxt.W.shape[1])
+
+    mlp.layers.insert(insert_idx, new_layer)
+
+    _log_all_weights(mlp, f"POST /network/layer/add — after layer {body.after_layer_index}")
+    return {"status": "success", "network": mlp.to_dict()}
+
+
+@app.post("/network/layer/remove", tags=["network"])
+def remove_layer(body: RemoveLayerRequest):
+    """Remove the layer at the specified index."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    if len(mlp.layers) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot remove the last remaining layer.")
+    if body.layer_index < 0 or body.layer_index >= len(mlp.layers):
+        raise HTTPException(status_code=400, detail=f"layer_index must be 0..{len(mlp.layers)-1}")
+
+    mlp.layers.pop(body.layer_index)
+
+    # Fix input dimension of what is now at that position
+    if body.layer_index < len(mlp.layers):
+        nxt = mlp.layers[body.layer_index]
+        if body.layer_index > 0:
+            prev_n_out = mlp.layers[body.layer_index - 1].W.shape[1]
+        else:
+            prev_n_out = nxt.W.shape[0]  # keep as-is for first layer
+        if nxt.W.shape[0] != prev_n_out:
+            nxt.W = np.random.randn(prev_n_out, nxt.W.shape[1])
+
+    _log_all_weights(mlp, f"POST /network/layer/remove — layer {body.layer_index}")
+    return {"status": "success", "network": mlp.to_dict()}
+
+
+@app.patch("/network/activation", tags=["network"])
+def update_activation(body: ActivationUpdate):
+    """Change the activation function of a specific layer."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    if body.layer_index < 0 or body.layer_index >= len(mlp.layers):
+        raise HTTPException(status_code=400, detail=f"layer_index must be 0..{len(mlp.layers)-1}")
+
+    act_key = body.activation.lower()
+    if act_key not in ACTIVATIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown activation '{body.activation}'. Choose from: {list(ACTIVATIONS.keys())}")
+
+    mlp.layers[body.layer_index].activation = ACTIVATIONS[act_key]()
+    print(f"[WEIGHTS] PATCH /network/activation — layer {body.layer_index} → {act_key}")
+    return {"status": "success", "network": mlp.to_dict()}
+
+
+# ---------------------------------------------------------------------------
+# Single training step (1 iteration)
+# ---------------------------------------------------------------------------
+
+@app.post("/network/step", tags=["training"])
+def train_single_step(body: StepRequest):
+    """
+    Execute ONE training step: forward → loss → backward → update weights.
+    Returns the updated network with per-neuron gradients.
+    """
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    loss_key = body.loss.lower()
+    if loss_key not in LOSS_FUNCTIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown loss '{body.loss}'.")
+
+    X = np.array(body.X)
+    y = np.array(body.y)
+    loss_fn = LOSS_FUNCTIONS[loss_key]()
+
+    loss_val = mlp.train_step(X, y, loss_fn=loss_fn, lr=body.lr)
+
+    _log_all_weights(mlp, "POST /network/step — 1 iteration done")
+    # Log gradients
+    print("[WEIGHTS] Gradients after step:")
+    for i, layer in enumerate(mlp.layers):
+        if hasattr(layer, 'dW') and layer.dW is not None:
+            print(f"[WEIGHTS]   Layer {i} dW = {layer.dW.tolist()}")
+        if hasattr(layer, 'db') and layer.db is not None:
+            print(f"[WEIGHTS]   Layer {i} db = {layer.db.tolist()}")
+
+    return {
+        "status": "success",
+        "loss": loss_val,
+        "network": mlp.to_dict(),
+    }
+
 
 # ---------------------------------------------------------------------------
 # Route principale
