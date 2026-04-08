@@ -386,6 +386,133 @@ def _run_backend_iteration(state: dict) -> str:
         return str(exc)
 
 
+def _moons_figure(state: dict) -> go.Figure:
+    """Graphique 2-moons avec points du dataset backend + frontière de décision si possible."""
+    import numpy as np
+
+    fig = go.Figure()
+
+    # 1) Récupère le dataset depuis le backend (et le crée au besoin)
+    try:
+        ds_res = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
+        if ds_res.status_code == 404:
+            requests.post(
+                f"{API_URL}/dataset",
+                json={"n_samples": 200, "noise": 0.2},
+                timeout=REQUEST_TIMEOUT_S,
+            ).raise_for_status()
+            ds_res = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
+        ds_res.raise_for_status()
+
+        ds_data = ds_res.json()
+        X = np.array(ds_data.get("X", []) or [], dtype=float)
+        y = np.array(ds_data.get("y", []) or [], dtype=float)
+
+        if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] < 2:
+            raise ValueError("Dataset invalide")
+
+        if y.ndim == 2 and y.shape[1] >= 1:
+            y = y[:, 0]
+        elif y.ndim == 1:
+            pass
+        else:
+            y = np.zeros((X.shape[0],), dtype=float)
+
+    except Exception:
+        # Backend indisponible ou dataset non exploitable → figure vide mais stable
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(10,10,20,0.6)",
+            margin=dict(l=0, r=0, t=0, b=0),
+            xaxis=dict(visible=False, fixedrange=True),
+            yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+            showlegend=False,
+        )
+        return fig
+
+    # 2) Frontière de décision via /network/predict (optionnelle)
+    try:
+        x_pad = 0.3
+        y_pad = 0.3
+        xx = np.linspace(float(X[:, 0].min()) - x_pad, float(X[:, 0].max()) + x_pad, 28)
+        yy = np.linspace(float(X[:, 1].min()) - y_pad, float(X[:, 1].max()) + y_pad, 28)
+        grid_x, grid_y = np.meshgrid(xx, yy)
+        grid_flat = np.column_stack([grid_x.ravel(), grid_y.ravel()])
+
+        pred_res = requests.post(
+            f"{API_URL}/network/predict",
+            json={"X": grid_flat.tolist()},
+            timeout=1.0,
+        )
+        pred_res.raise_for_status()
+        preds = pred_res.json().get("predictions", []) or []
+
+        if preds:
+            vals = [p[0] if isinstance(p, list) and p else p for p in preds]
+            Z = np.array(vals, dtype=float).reshape(grid_x.shape)
+
+            fig.add_trace(
+                go.Heatmap(
+                    x=xx.tolist(),
+                    y=yy.tolist(),
+                    z=Z.tolist(),
+                    colorscale=[[0, "rgba(52,152,219,0.16)"], [1, "rgba(231,76,60,0.16)"]],
+                    showscale=False,
+                    zmin=0,
+                    zmax=1,
+                    hoverinfo="skip",
+                )
+            )
+            fig.add_trace(
+                go.Contour(
+                    x=xx.tolist(),
+                    y=yy.tolist(),
+                    z=Z.tolist(),
+                    showscale=False,
+                    contours=dict(start=0.5, end=0.5, size=0.1, coloring="none"),
+                    line=dict(color="#f39c12", width=2),
+                    hoverinfo="skip",
+                )
+            )
+    except Exception:
+        pass
+
+    # 3) Points du dataset (toujours affichés si dataset récupéré)
+    mask0 = y < 0.5
+    mask1 = ~mask0
+
+    fig.add_trace(
+        go.Scatter(
+            x=X[mask0, 0].tolist(),
+            y=X[mask0, 1].tolist(),
+            mode="markers",
+            marker=dict(color="#3498db", size=4, opacity=0.78),
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=X[mask1, 0].tolist(),
+            y=X[mask1, 1].tolist(),
+            mode="markers",
+            marker=dict(color="#e74c3c", size=4, opacity=0.78),
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(10,10,20,0.6)",
+        margin=dict(l=0, r=0, t=0, b=0),
+        xaxis=dict(visible=False, fixedrange=True),
+        yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+        showlegend=False,
+    )
+    return fig
+
+
 def _loss_history_figure(state: dict) -> go.Figure:
     return go.Figure(
         data=[
@@ -415,6 +542,15 @@ def register_callbacks(app):
     def update_network(state):
         """Redessine le graphe à chaque changement d'état."""
         return build_network_figure(state)
+
+    @app.callback(
+        Output("moons-graph", "figure"),
+        Input("store-state", "data"),
+        prevent_initial_call=False,
+    )
+    def update_moons(state):
+        """Callback indépendant du graphe 2-moons pour garder l'UI fluide."""
+        return _moons_figure(state or {})
 
     @app.callback(
         Output("store-state", "data"),
