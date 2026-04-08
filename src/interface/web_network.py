@@ -12,6 +12,10 @@ def build_network_figure(state: dict) -> go.Figure:
     hidden_layers = [layer.get("neurons", []) for layer in layers]
     n_layers = len(hidden_layers)
 
+    # The last layer is the decision/output layer — drawn as the Output node
+    n_hidden = max(0, n_layers - 1)  # layers drawn as regular hidden circles
+    output_layer_idx = n_layers - 1  # index in state for the output layer
+
     # Determine number of inputs from first layer's weight count
     n_inputs = 1
     if n_layers > 0 and hidden_layers[0]:
@@ -23,8 +27,8 @@ def build_network_figure(state: dict) -> go.Figure:
 
     x_input = 0.08
     x_output = 0.92
-    if n_layers > 0:
-        hidden_x = [x_input + (i + 1) * (x_output - x_input) / (n_layers + 1) for i in range(n_layers)]
+    if n_hidden > 0:
+        hidden_x = [x_input + (i + 1) * (x_output - x_input) / (n_hidden + 1) for i in range(n_hidden)]
     else:
         hidden_x = []
 
@@ -33,25 +37,46 @@ def build_network_figure(state: dict) -> go.Figure:
     # Input node positions
     input_ys = _spread(n_inputs)
 
+    # Hidden layer positions (layers 0 .. n_hidden-1)
     layer_positions = []
-    for layer_idx, neurons in enumerate(hidden_layers):
-        ys = _spread(max(1, len(neurons)))
+    for layer_idx in range(n_hidden):
+        ys = _spread(max(1, len(hidden_layers[layer_idx])))
         layer_positions.append(ys)
 
+    # Output layer neuron positions (last layer, drawn at x_output)
+    output_layer = hidden_layers[output_layer_idx] if n_layers > 0 else []
+    output_ys = _spread(max(1, len(output_layer)))
+
+    # --- Edges ---
     if n_layers == 0:
+        # No layers at all — just input→output line
         for iy in input_ys:
             traces.append(
                 go.Scatter(
-                    x=[x_input, x_output],
-                    y=[iy, 0.5],
-                    mode="lines",
-                    line=dict(color="#666", width=1.2, dash="dot"),
-                    hoverinfo="skip",
-                    showlegend=False,
+                    x=[x_input, x_output], y=[iy, 0.5],
+                    mode="lines", line=dict(color="#666", width=1.2, dash="dot"),
+                    hoverinfo="skip", showlegend=False,
                 )
             )
+    elif n_hidden == 0:
+        # Only the output layer — input→output edges with gradient style
+        for neuron_idx, oy in enumerate(output_ys):
+            grad_val = None
+            neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
+            if show_grad and neuron.get("gradient") is not None:
+                g = neuron["gradient"]
+                grad_val = g.get("db", 0) if isinstance(g, dict) else g
+            color, width = _edge_style(grad_val, show_grad)
+            for iy in input_ys:
+                traces.append(
+                    go.Scatter(
+                        x=[x_input, x_output], y=[iy, oy],
+                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        hoverinfo="skip", showlegend=False,
+                    )
+                )
     else:
-        # Input → Layer 0 edges (one per input×neuron pair)
+        # Input → first hidden layer
         first_ys = layer_positions[0]
         for neuron_idx, y in enumerate(first_ys):
             grad_val = None
@@ -63,16 +88,14 @@ def build_network_figure(state: dict) -> go.Figure:
             for iy in input_ys:
                 traces.append(
                     go.Scatter(
-                        x=[x_input, hidden_x[0]],
-                        y=[iy, y],
-                        mode="lines",
-                        line=dict(color=color, width=width, dash="dot"),
-                        hoverinfo="skip",
-                        showlegend=False,
+                        x=[x_input, hidden_x[0]], y=[iy, y],
+                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        hoverinfo="skip", showlegend=False,
                     )
                 )
 
-        for layer_idx in range(1, n_layers):
+        # Hidden-to-hidden edges
+        for layer_idx in range(1, n_hidden):
             prev_ys = layer_positions[layer_idx - 1]
             cur_ys = layer_positions[layer_idx]
             for neuron_idx, y in enumerate(cur_ys):
@@ -85,87 +108,90 @@ def build_network_figure(state: dict) -> go.Figure:
                 for py in prev_ys:
                     traces.append(
                         go.Scatter(
-                            x=[hidden_x[layer_idx - 1], hidden_x[layer_idx]],
-                            y=[py, y],
-                            mode="lines",
-                            line=dict(color=color, width=width, dash="dot"),
-                            hoverinfo="skip",
-                            showlegend=False,
+                            x=[hidden_x[layer_idx - 1], hidden_x[layer_idx]], y=[py, y],
+                            mode="lines", line=dict(color=color, width=width, dash="dot"),
+                            hoverinfo="skip", showlegend=False,
                         )
                     )
 
-        for neuron_idx, y in enumerate(layer_positions[-1]):
+        # Last hidden → Output layer edges
+        last_hidden_ys = layer_positions[-1]
+        for neuron_idx, oy in enumerate(output_ys):
             grad_val = None
-            neuron = hidden_layers[-1][neuron_idx] if neuron_idx < len(hidden_layers[-1]) else {}
+            neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
             if show_grad and neuron.get("gradient") is not None:
                 g = neuron["gradient"]
                 grad_val = g.get("db", 0) if isinstance(g, dict) else g
             color, width = _edge_style(grad_val, show_grad)
+            for py in last_hidden_ys:
+                traces.append(
+                    go.Scatter(
+                        x=[hidden_x[-1], x_output], y=[py, oy],
+                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        hoverinfo="skip", showlegend=False,
+                    )
+                )
+
+    # --- Hidden layer neuron circles (layers 0 .. n_hidden-1) ---
+    for layer_idx in range(n_hidden):
+        neurons = hidden_layers[layer_idx]
+        ys = layer_positions[layer_idx]
+        for neuron_idx, y in enumerate(ys):
+            sel = layer_idx == selected_layer and neuron_idx == selected_neuron
             traces.append(
                 go.Scatter(
-                    x=[hidden_x[-1], x_output],
-                    y=[y, 0.5],
-                    mode="lines",
-                    line=dict(color=color, width=width, dash="dot"),
-                    hoverinfo="skip",
+                    x=[hidden_x[layer_idx]], y=[y],
+                    mode="markers+text",
+                    marker=dict(
+                        size=28 if sel else 22,
+                        color="#ffd166" if sel else "#f0f0f0",
+                        line=dict(color="#ffd166" if sel else "#999", width=3 if sel else 1),
+                    ),
+                    text=[f"N{neuron_idx + 1}"],
+                    textposition="middle center",
+                    textfont=dict(size=9, color="#222", family="Space Mono"),
+                    customdata=[{"layer": layer_idx, "neuron": neuron_idx}],
+                    hovertemplate=f"<b>Couche {layer_idx + 1} · Neurone {neuron_idx + 1}</b><br>Cliquer pour sélectionner<extra></extra>",
                     showlegend=False,
                 )
             )
 
-        for layer_idx, neurons in enumerate(hidden_layers):
-            ys = layer_positions[layer_idx]
-            for neuron_idx, y in enumerate(ys):
-                sel = layer_idx == selected_layer and neuron_idx == selected_neuron
-                traces.append(
-                    go.Scatter(
-                        x=[hidden_x[layer_idx]],
-                        y=[y],
-                        mode="markers+text",
-                        marker=dict(
-                            size=28 if sel else 22,
-                            color="#ffd166" if sel else "#f0f0f0",
-                            line=dict(color="#ffd166" if sel else "#999", width=3 if sel else 1),
-                        ),
-                        text=[f"N{neuron_idx + 1}"],
-                        textposition="middle center",
-                        textfont=dict(size=9, color="#222", family="Space Mono"),
-                        customdata=[{"layer": layer_idx, "neuron": neuron_idx}],
-                        hovertemplate=f"<b>Couche {layer_idx + 1} · Neurone {neuron_idx + 1}</b><br>Cliquer pour sélectionner<extra></extra>",
-                        showlegend=False,
-                    )
-                )
-
-    # Draw input nodes
+    # --- Input nodes ---
     for i, iy in enumerate(input_ys):
         label = f"X{i+1}" if n_inputs > 1 else "INPUT<br>(X)"
         traces.append(
             go.Scatter(
-                x=[x_input],
-                y=[iy],
+                x=[x_input], y=[iy],
                 mode="markers+text",
                 marker=dict(size=30 if n_inputs > 1 else 36, color="#2ecc71", symbol="circle", line=dict(color="#27ae60", width=2)),
                 text=[label],
                 textposition="middle center",
                 textfont=dict(size=8, color="white", family="Space Mono, monospace"),
-                hoverinfo="skip",
-                showlegend=False,
+                hoverinfo="skip", showlegend=False,
             )
         )
 
-    traces.append(
-        go.Scatter(
-            x=[x_output],
-            y=[0.5],
-            mode="markers+text",
-            marker=dict(size=32, color="#e8e8e8", line=dict(color="#aaa", width=1.5)),
-            text=["Output<br>(Y)"],
-            textposition="middle center",
-            textfont=dict(size=8, color="#333", family="DM Sans"),
-            # hoverinfo="skip",
-            hovertemplate=f"<b>Output</b><br>Cliquer pour sélectionner<extra></extra>",
-            showlegend=False,
+    # --- Output node(s) — the actual last layer (decision layer), clickable ---
+    for neuron_idx, oy in enumerate(output_ys):
+        sel = output_layer_idx == selected_layer and neuron_idx == selected_neuron
+        label = f"Output\n(Y{neuron_idx+1})" if len(output_ys) > 1 else "Output\n(Y)"
+        traces.append(
+            go.Scatter(
+                x=[x_output], y=[oy],
+                mode="markers+text",
+                marker=dict(
+                    size=34 if sel else 32,
+                    color="#ffd166" if sel else "#e8e8e8",
+                    line=dict(color="#ffd166" if sel else "#aaa", width=3 if sel else 1.5),
+                ),
+                text=[label],
+                textposition="middle center",
+                textfont=dict(size=8, color="#222" if not sel else "#333", family="DM Sans"),
+                customdata=[{"layer": output_layer_idx, "neuron": neuron_idx}],
+                hovertemplate=f"<b>Sortie · Neurone {neuron_idx + 1}</b><br>Cliquer pour sélectionner<extra></extra>",
+                showlegend=False,
+            )
         )
-    )
 
     layout = go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",

@@ -85,7 +85,6 @@ def build_layout():
                                     html.Span("LABEL", className="result-label"),
                                     html.Div(
                                         id="display-label",
-                                        children=str(initial_state.get("label") if initial_state.get("label") is not None else "?"),
                                         className="result-value",
                                     ),
                                 ],
@@ -149,6 +148,7 @@ def build_layout():
                                         },
                                     ),
                                     html.Button("Reset", id="btn-reset", className="btn-mini"),
+                                    html.Button("Generate Moon Dataset", id="btn-gen-dataset", className="btn-mini", title="Générer un dataset moons"),
                                 ],
                                 style={
                                     "display": "flex",

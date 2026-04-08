@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.wsgi import WSGIMiddleware
 from pydantic import BaseModel
+from sklearn.datasets import make_moons
 
 from src.backend.nn_core import (
     BinaryCrossEntropy,
@@ -21,7 +22,10 @@ from src.backend.nn_core import (
 )
 
 from src.interface.web_app import app as dash_app
-from src.backend.state_manager import set_mlp, get_mlp
+from src.backend.state_manager import (
+    set_mlp, get_mlp, get_dataset, set_dataset,
+    next_sample_index, get_current_epoch, samples_remaining,
+)
 
 app = FastAPI(
     title="Neural Myth Buster API",
@@ -156,8 +160,26 @@ class LossHistoryResponse(BaseModel):
     loss_history: list[float]
 
 
-# ---------------------------------------------------------------------------
-# Console logging helper
+class DatasetCreate(BaseModel):
+    """Body for POST /dataset."""
+    n_samples: int = 200
+    noise: float = 0.2
+    random_state: int | None = None
+
+class DatasetResponse(BaseModel):
+    status: str
+    n_samples: int
+    X: list[list[float]]
+    y: list[list[float]]
+
+class SampleResponse(BaseModel):
+    status: str
+    index: int
+    epoch: int
+    remaining: int
+    new_epoch: bool
+    X: list[float]
+    y: list[float]
 # ---------------------------------------------------------------------------
 
 def _log_all_weights(mlp: MultiLayerPerceptron, context: str = ""):
@@ -395,6 +417,62 @@ def predict(body: PredictRequest):
     return {
         "status": "success",
         "predictions": output.tolist(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Dataset Routes
+# ---------------------------------------------------------------------------
+
+@app.post("/dataset", tags=["dataset"], response_model=DatasetResponse)
+def create_dataset(body: DatasetCreate):
+    """
+    Generate a 2-D moons dataset and store it for per-sample training.
+
+    Example body:
+        {"n_samples": 200, "noise": 0.2}
+    """
+    X, y = make_moons(n_samples=body.n_samples, noise=body.noise,
+                      random_state=body.random_state)
+    y = y.reshape(-1, 1).astype(float)
+    set_dataset(X, y)
+    return {
+        "status": "success",
+        "n_samples": len(X),
+        "X": X.tolist(),
+        "y": y.tolist(),
+    }
+
+
+@app.get("/dataset", tags=["dataset"], response_model=DatasetResponse)
+def get_dataset_route():
+    """Return the full stored dataset."""
+    X, y = get_dataset()
+    if X is None:
+        raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
+    return {
+        "status": "success",
+        "n_samples": len(X),
+        "X": X.tolist(),
+        "y": y.tolist(),
+    }
+
+
+@app.get("/dataset/sample", tags=["dataset"], response_model=SampleResponse)
+def get_next_sample():
+    """Return the next sample from the shuffled queue (no repeats per epoch)."""
+    X, y = get_dataset()
+    if X is None:
+        raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
+    idx, epoch, new_epoch = next_sample_index()
+    return {
+        "status": "success",
+        "index": idx,
+        "epoch": epoch,
+        "remaining": samples_remaining(),
+        "new_epoch": new_epoch,
+        "X": X[idx].tolist(),
+        "y": y[idx].tolist(),
     }
 
 

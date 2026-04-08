@@ -162,7 +162,7 @@ def _backend_activation(activation: str) -> str:
     return act if act in {"sigmoid", "relu"} else "sigmoid"
 
 
-def _build_backend_specs(state: dict) -> list[dict]:
+def _build_backend_specs(state: dict, input_dim: int | None = None) -> list[dict]:
     layers = _get_layers(state)
     specs = []
     prev_out = None
@@ -172,10 +172,13 @@ def _build_backend_specs(state: dict) -> list[dict]:
         n_out = max(1, len(neurons))
 
         if idx == 0:
-            first_weights = []
-            if neurons:
-                first_weights = neurons[0].get("weights", []) or []
-            n_in = max(1, len(first_weights))
+            if input_dim is not None:
+                n_in = input_dim
+            else:
+                first_weights = []
+                if neurons:
+                    first_weights = neurons[0].get("weights", []) or []
+                n_in = max(1, len(first_weights))
         else:
             n_in = max(1, int(prev_out or 1))
 
@@ -191,12 +194,12 @@ def _build_backend_specs(state: dict) -> list[dict]:
     return specs
 
 
-def _sync_backend_from_state(state: dict):
+def _sync_backend_from_state(state: dict, input_dim: int | None = None):
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
         raise ValueError("Aucune couche/neurone à synchroniser.")
 
-    specs = _build_backend_specs(state)
+    specs = _build_backend_specs(state, input_dim=input_dim)
     create_res = requests.post(
         f"{API_URL}/network",
         json={"layers": specs},
@@ -316,15 +319,34 @@ def _run_backend_iteration(state: dict) -> str:
         return "Aucun réseau à entraîner. Ajoutez au moins une couche avec des neurones."
 
     try:
-        _sync_backend_from_state(state)
+        # ---- Ensure a moons dataset exists --------------------------------
+        try:
+            ds_check = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
+            if ds_check.status_code == 404:
+                requests.post(
+                    f"{API_URL}/dataset",
+                    json={"n_samples": 200, "noise": 0.2},
+                    timeout=REQUEST_TIMEOUT_S,
+                ).raise_for_status()
+        except requests.RequestException:
+            return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
 
-        input_dim = max(1, len(layers[0]["neurons"][0].get("weights", []) or []))
-        output_dim = max(1, len(layers[-1].get("neurons", [])))
+        # ---- Pick ONE random sample from the dataset (no repeats per epoch)
+        sample_res = requests.get(f"{API_URL}/dataset/sample", timeout=REQUEST_TIMEOUT_S)
+        sample_res.raise_for_status()
+        sample = sample_res.json()
+        X = [sample["X"]]          # shape (1, 2)
+        y = [sample["y"]]          # shape (1, 1)
+        input_dim = len(sample["X"])  # should be 2 for moons
 
-        X = [[0.0] * input_dim, [1.0] * input_dim]
-        y = [[0.0] * output_dim, [1.0] * output_dim]
+        # Store ground-truth label of this sample; save previous as last_label
+        state["last_label"] = state.get("label")
+        state["label"] = int(_safe_float(sample["y"][0], 0.0))
 
-        # Use the new /network/step endpoint — single iteration with gradients
+        # Rebuild the network with the correct input dimension
+        _sync_backend_from_state(state, input_dim=input_dim)
+
+        # Use the /network/step endpoint — single iteration with gradients
         step_res = requests.post(
             f"{API_URL}/network/step",
             json={"X": X, "y": y, "lr": 0.05, "loss": "bce"},
@@ -347,15 +369,17 @@ def _run_backend_iteration(state: dict) -> str:
 
         pred_res = requests.post(
             f"{API_URL}/network/predict",
-            json={"X": [[1.0] * input_dim]},
+            json={"X": X},
             timeout=REQUEST_TIMEOUT_S,
         )
         pred_res.raise_for_status()
         preds = pred_res.json().get("predictions", [])
         if preds and preds[0]:
-            state["label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
+            state["predicted_label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
 
-        return "Itération backend exécutée"
+        epoch = sample.get("epoch", "?")
+        remaining = sample.get("remaining", "?")
+        return f"Itération backend exécutée (epoch {epoch}, {remaining} restants)"
     except requests.RequestException:
         return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
     except ValueError as exc:
@@ -416,6 +440,7 @@ def register_callbacks(app):
         Input("btn-remove-neuron", "n_clicks"),
         Input("btn-add-layer", "n_clicks"),
         Input("btn-remove-layer", "n_clicks"),
+        Input("btn-gen-dataset", "n_clicks"),
         State("store-state", "data"),
         prevent_initial_call=False,
     )
@@ -433,6 +458,7 @@ def register_callbacks(app):
         remove_neuron_clicks,
         add_layer_clicks,
         remove_layer_clicks,
+        gen_dataset_clicks,
         state,
     ):
         """Gestionnaire principal des interactions UI."""
@@ -456,10 +482,26 @@ def register_callbacks(app):
         toast_message = "Prêt"
         toast_class = "feedback-toast"
 
+        # Gestion génération dataset
+        if isinstance(triggered_id, str) and triggered_id == "btn-gen-dataset" and (gen_dataset_clicks or 0) > 0:
+            try:
+                ds_res = requests.post(
+                    f"{API_URL}/dataset",
+                    json={"n_samples": 200, "noise": 0.2},
+                    timeout=REQUEST_TIMEOUT_S,
+                )
+                ds_res.raise_for_status()
+                n = ds_res.json().get("n_samples", 0)
+                toast_message = f"Dataset moons généré ({n} points)"
+            except requests.RequestException:
+                toast_message = "Backend indisponible. Lancez le serveur FastAPI."
+
         # Gestion ajout neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-add-neuron" and (add_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            if selected_layer_idx < len(layers):
+            if selected_layer_idx == len(layers) - 1:
+                toast_message = "Impossible : la couche de sortie garde un seul neurone"
+            elif selected_layer_idx < len(layers):
                 network = _backend_add_neuron(selected_layer_idx)
                 if network:
                     _rebuild_state_from_backend(state, network)
@@ -470,7 +512,9 @@ def register_callbacks(app):
         # Gestion suppression neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-neuron" and (remove_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            if selected_layer_idx < len(layers):
+            if selected_layer_idx == len(layers) - 1:
+                toast_message = "Impossible : la couche de sortie garde un seul neurone"
+            elif selected_layer_idx < len(layers):
                 neurons = layers[selected_layer_idx].get("neurons", [])
                 if len(neurons) > 1:
                     network = _backend_remove_neuron(selected_layer_idx, selected_neuron_idx)
@@ -483,30 +527,34 @@ def register_callbacks(app):
                 else:
                     toast_message = "Impossible: chaque couche doit avoir au moins 1 neurone"
 
-        # Gestion ajout couche
+        # Gestion ajout couche (insère avant la couche de sortie, jamais après)
         if isinstance(triggered_id, str) and triggered_id == "btn-add-layer" and (add_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            network = _backend_add_layer(selected_layer_idx, n_neurons=2, activation="sigmoid")
+            # Always insert before the output (last) layer
+            insert_idx = min(selected_layer_idx, len(layers) - 2)
+            network = _backend_add_layer(insert_idx, n_neurons=2, activation="sigmoid")
             if network:
                 _rebuild_state_from_backend(state, network)
                 layers = _get_layers(state)
-            state["selected_layer"] = min(selected_layer_idx + 1, len(layers) - 1)
+            state["selected_layer"] = min(insert_idx + 1, len(layers) - 2)
             state["selected_neuron"] = 0
-            toast_message = f"Couche ajoutée après la couche {selected_layer_idx}"
+            toast_message = f"Couche ajoutée (position {insert_idx + 1})"
 
-        # Gestion suppression couche
+        # Gestion suppression couche (cannot remove the output layer)
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-layer" and (remove_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-            if len(layers) > 1:
+            if selected_layer_idx == len(layers) - 1:
+                toast_message = "Impossible : la couche de sortie ne peut pas être supprimée"
+            elif len(layers) > 2:  # keep at least 1 hidden + output
                 network = _backend_remove_layer(selected_layer_idx)
                 if network:
                     _rebuild_state_from_backend(state, network)
                     layers = _get_layers(state)
-                if state["selected_layer"] >= len(layers):
-                    state["selected_layer"] = max(0, len(layers) - 1)
+                if state["selected_layer"] >= len(layers) - 1:
+                    state["selected_layer"] = max(0, len(layers) - 2)
                 toast_message = f"Couche {selected_layer_idx} supprimée"
             else:
-                toast_message = "Impossible: il doit rester au moins 1 couche"
+                toast_message = "Impossible : il doit rester au moins 1 couche cachée + la sortie"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
             state["loss"] = None
@@ -634,11 +682,39 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
+        # Build label display with current, last true, and last predicted
+        current_lbl = state.get("label")
+        last_lbl = state.get("last_label")
+        pred_lbl = state.get("predicted_label")
+
+        def _lbl_str(v):
+            return str(v) if v is not None else "?"
+
+        def _pred_color(pred, truth):
+            if pred is None or truth is None:
+                return "#888"
+            return "#2ecc71" if pred == truth else "#e74c3c"
+
+        label_display = html.Div([
+            html.Div([
+                html.Span("Courant", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
+                html.Span(_lbl_str(current_lbl), style={"fontSize": "22px", "fontFamily": "Space Mono", "color": "#e0e0e0", "fontWeight": "700"}),
+            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
+            html.Div([
+                html.Span("Vrai (n-1)", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
+                html.Span(_lbl_str(last_lbl), style={"fontSize": "18px", "fontFamily": "Space Mono", "color": "#aaa"}),
+            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
+            html.Div([
+                html.Span("Prédit (n-1)", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
+                html.Span(_lbl_str(pred_lbl), style={"fontSize": "18px", "fontFamily": "Space Mono", "color": _pred_color(pred_lbl, last_lbl), "fontWeight": "700"}),
+            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
+        ], style={"display": "flex", "gap": "8px", "justifyContent": "space-around"})
+
         return (
             state,
             weight_rows,
             neuron_title,
-            str(state.get("label", "?")),
+            label_display,
             loss_badge,
             grad_html,
             loss_history_fig,

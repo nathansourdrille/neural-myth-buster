@@ -77,7 +77,10 @@ class DenseLayerVectorized:
                     use ~0.01 or He/Xavier init for real training)
     """
 
-    def __init__(self, n_in: int, n_out: int, activation, scale: float = 1.0):
+    def __init__(self, n_in: int, n_out: int, activation, scale: float | None = None):
+        if scale is None:
+            # Xavier / Glorot init — keeps activations in a healthy range
+            scale = np.sqrt(2.0 / (n_in + n_out))
         self.W = np.random.randn(n_in, n_out) * scale
         self.b = np.zeros((n_out,), dtype=float)
         self.activation = activation

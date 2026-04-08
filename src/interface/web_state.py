@@ -175,8 +175,9 @@ def init_state(mlp=None) -> dict:
         new_mlp = existing
     else:
         default_layers = [
-            DenseLayerVectorized(n_in=3, n_out=4, activation=Sigmoid()),
-            DenseLayerVectorized(n_in=4, n_out=2, activation=ReLU()),
+            DenseLayerVectorized(n_in=2, n_out=4, activation=Sigmoid()),
+            DenseLayerVectorized(n_in=4, n_out=2, activation=Sigmoid()),
+            DenseLayerVectorized(n_in=2, n_out=1, activation=Sigmoid()),
         ]
         new_mlp = MultiLayerPerceptron(default_layers)
         set_mlp(new_mlp)
