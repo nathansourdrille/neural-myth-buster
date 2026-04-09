@@ -9,7 +9,7 @@ set -e
 
 PORT=${PORT:-8000}
 BACKEND_CMD="python -m uvicorn src.backend.main:app --reload --port $PORT"
-FRONTEND_CMD="python -m src.interface.desktop_app"
+#FRONTEND_CMD="python -m src.interface.desktop_app"
 WEB_URL="http://localhost:$PORT/"
 
 echo " Starting backend on port $PORT ..."
@@ -46,7 +46,8 @@ else
     echo "Could not auto-open browser. Open this URL manually: $WEB_URL"
 fi
 
+echo "Press Ctrl+C to stop the server. "
+wait $BACKEND_PID
 # Launch the desktop frontend (blocks until the window is closed)
-echo "Launching desktop app ..."
-$FRONTEND_CMD
+#echo "Launching desktop#$FRONTEND_CMD
 
