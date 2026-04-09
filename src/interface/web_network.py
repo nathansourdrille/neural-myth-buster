@@ -4,9 +4,12 @@ import plotly.graph_objects as go
 
 
 def build_network_figure(state: dict) -> go.Figure:
-    """
-    Dessine le graphe MLP : Input → Hidden → Output.
+    """Dessine le graphe MLP : Input → Hidden → Output.
     Les arêtes sont colorées selon le gradient si show_gradient=True.
+
+    :param state: dict:
+    :param state: dict: 
+
     """
     layers = state.get("layers") or [{"neurons": state.get("neurons", [])}]
     hidden_layers = [layer.get("neurons", []) for layer in layers]
@@ -207,14 +210,24 @@ def build_network_figure(state: dict) -> go.Figure:
 
 
 def _spread(n: int) -> list:
-    """Répartit n neurones verticalement entre 0.1 et 0.9."""
+    """Répartit n neurones verticalement entre 0.1 et 0.9.
+
+    :param n: int:
+    :param n: int: 
+
+    """
     if n == 1:
         return [0.5]
     return [0.1 + i * (0.8 / (n - 1)) for i in range(n)]
 
 
 def _edge_style(grad_val, show_grad: bool):
-    """Retourne (color, width) pour une arête selon son gradient."""
+    """Retourne (color, width) pour une arête selon son gradient.
+
+    :param grad_val: param show_grad: bool:
+    :param show_grad: bool: 
+
+    """
     if not show_grad or grad_val is None:
         return "#888", 1.2
 

@@ -12,6 +12,12 @@ except ModuleNotFoundError:
 
 
 def _initial_selected_neuron_data(initial_state: dict):
+    """
+
+    :param initial_state: dict:
+    :param initial_state: dict: 
+
+    """
     layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
     selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
     neurons = layers[selected_layer].get("neurons", [])
@@ -22,6 +28,7 @@ def _initial_selected_neuron_data(initial_state: dict):
 
 
 def build_layout():
+    """ """
     initial_state = init_state()
     selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data(initial_state)
 

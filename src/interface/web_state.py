@@ -87,7 +87,12 @@ MOCK_STATE: dict = {
 # ---------------------------------------------------------------------------
  
 def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
-    """Convertit un objet NeuralLayer en dict compatible avec le state UI."""
+    """Convertit un objet NeuralLayer en dict compatible avec le state UI.
+
+    :param layer_obj: param layer_idx: int:
+    :param layer_idx: int: 
+
+    """
     activation_name = DEFAULT_ACTIVATION
     if hasattr(layer_obj, "activation") and layer_obj.activation is not None:
         act = layer_obj.activation
@@ -117,11 +122,14 @@ def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
  
 def make_mlp_state(mlp) -> dict:
     """Construit un state UI complet à partir d'un MultipleLayerPerceptron.
- 
+    
     Le MLP est supposé exposer :
       - mlp.layers  : list[NeuralLayer]
       - mlp.loss_function : objet Loss (optionnel)
       - mlp.loss_history  : list[float] (optionnel)
+
+    :param mlp: 
+
     """
     layers_dict = []
     layer_list = getattr(mlp, "layers", None) or [getattr(mlp, "hidden", None)]
@@ -157,10 +165,13 @@ def make_mlp_state(mlp) -> dict:
  
 def init_state(mlp=None) -> dict:
     """Retourne l'état initial.
- 
+    
     - Si un objet MLP est fourni : construit le state depuis le back-end.
     - Sinon : crée un MLP par défaut directement (pas de HTTP, car le
       serveur n'est pas encore démarré au moment de l'import Dash).
+
+    :param mlp: Default value = None)
+
     """
     if mlp is not None:
         return make_mlp_state(mlp)

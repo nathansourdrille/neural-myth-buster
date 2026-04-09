@@ -4,7 +4,18 @@ from dash import dcc, html
 
 
 def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: bool = False):
-    """Ligne poids : [−] [valeur editable] [+]."""
+    """Ligne poids : [−] [valeur editable] [+].
+
+    :param idx: int:
+    :param value: float:
+    :param gradient: float:  (Default value = None)
+    :param show_grad: bool:  (Default value = False)
+    :param idx: int: 
+    :param value: float: 
+    :param gradient: float:  (Default value = None)
+    :param show_grad: bool:  (Default value = False)
+
+    """
     bg = "#1e1e2e"
     border = "#444"
     text_color = "#e0e0e0"
@@ -74,7 +85,12 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
 
 
 def make_loss_badge(norm_loss: float) -> html.Div:
-    """Badge loss coloré selon la valeur."""
+    """Badge loss coloré selon la valeur.
+
+    :param norm_loss: float:
+    :param norm_loss: float: 
+
+    """
     if norm_loss is None:
         norm_loss = 0.0
     if norm_loss < 0.01:
