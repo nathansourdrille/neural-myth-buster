@@ -57,7 +57,15 @@ def build_layout():
                                     "border": "1px solid #333",
                                 },
                             ),
-                        ]
+                            html.Button(
+                                "📊 Historique W",
+                                id="btn-weight-history",
+                                className="btn-mini btn-history",
+                                title="Voir l'historique des matrices de poids",
+                                style={"marginLeft": "12px"},
+                            ),
+                        ],
+                        style={"display": "flex", "alignItems": "center"},
                     ),
                 ],
                 id="header",
@@ -340,6 +348,58 @@ def build_layout():
                 id="dashboard",
             ),
             html.Div(id="feedback-toast", className="feedback-toast hidden", children="Prêt"),
+
+            # ---- Modal historique des poids ----
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.Div(
+                                [
+                                    html.Div(
+                                        [
+                                            html.Span("📊", style={"fontSize": "18px", "marginRight": "10px"}),
+                                            html.Span("Historique des matrices de poids", style={"fontFamily": "Space Mono", "fontSize": "13px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center"},
+                                    ),
+                                    html.Button("✕", id="btn-close-weight-modal", className="btn-modal-close", title="Fermer"),
+                                ],
+                                className="weight-modal-header",
+                            ),
+                            html.Div(
+                                id="weight-modal-step-info",
+                                className="weight-modal-step-info",
+                                children="Aucune itération effectuée.",
+                            ),
+                            html.Div(
+                                id="weight-modal-slider-container",
+                                children=[
+                                    dcc.Slider(
+                                        id="weight-history-slider",
+                                        min=0,
+                                        max=0,
+                                        step=1,
+                                        value=0,
+                                        marks={},
+                                        tooltip={"placement": "bottom", "always_visible": False},
+                                        className="weight-history-slider",
+                                    )
+                                ],
+                                style={"padding": "0 12px 16px"},
+                            ),
+                            dcc.Graph(
+                                id="weight-history-graph",
+                                config={"displayModeBar": False, "staticPlot": True},
+                                style={"width": "100%"},
+                            ),
+                        ],
+                        className="weight-modal-box",
+                    ),
+                ],
+                id="weight-history-modal",
+                className="weight-modal-overlay hidden",
+            ),
         ],
         id="root",
     )

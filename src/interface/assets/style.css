@@ -335,6 +335,70 @@ body {
 ::-webkit-scrollbar-track { background: #111; }
 ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
 
+/* ---- Modal historique des poids ---- */
+.weight-modal-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.weight-modal-overlay.hidden { display: none; }
+
+.weight-modal-box {
+    background: #1a1a2e;
+    border: 1px solid #3a3a5e;
+    border-radius: 10px;
+    width: min(90vw, 860px);
+    max-height: 82vh;
+    overflow-y: auto;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+}
+
+.weight-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #2a2a42;
+    position: sticky;
+    top: 0;
+    background: #1a1a2e;
+    z-index: 1;
+}
+
+.btn-modal-close {
+    background: #252535;
+    border: 1px solid #3a3a55;
+    color: #aaa;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s;
+    padding: 0;
+}
+.btn-modal-close:hover { background: #e74c3c; color: #fff; border-color: #e74c3c; }
+
+.weight-modal-step-info {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: #888;
+    padding: 12px 20px 4px;
+    letter-spacing: 0.06em;
+}
+
+.btn-history {
+    background: #1a2a3a !important;
+    border-color: #3498db !important;
+    color: #7ec8f8 !important;
+}
+.btn-history:hover { background: #1e3550 !important; border-color: #5ab4e8 !important; }
+
 @media (max-width: 980px) {
     #panel-results {
         width: 230px;

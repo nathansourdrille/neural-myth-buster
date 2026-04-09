@@ -343,8 +343,16 @@ def _run_backend_iteration(state: dict) -> str:
         state["last_label"] = state.get("label")
         state["label"] = int(_safe_float(sample["y"][0], 0.0))
 
-        # Rebuild the network with the correct input dimension
-        _sync_backend_from_state(state, input_dim=input_dim)
+        # Synchronise le backend uniquement si la structure du réseau a changé
+        # (évite de recréer le MLP et d'effacer weight_history à chaque itération)
+        try:
+            net_res = requests.get(f"{API_URL}/network/weights", timeout=REQUEST_TIMEOUT_S)
+            backend_ok = net_res.status_code == 200
+        except requests.RequestException:
+            backend_ok = False
+
+        if not backend_ok:
+            _sync_backend_from_state(state, input_dim=input_dim)
 
         # Use the /network/step endpoint — single iteration with gradients
         step_res = requests.post(
@@ -532,6 +540,82 @@ def _loss_history_figure(state: dict) -> go.Figure:
             yaxis=dict(visible=False, fixedrange=True),
         ),
     )
+
+
+def _build_weight_figure(history: list, step_idx: int):
+    """Construit la figure heatmap pour une étape donnée de l'historique."""
+    import numpy as np
+    from plotly.subplots import make_subplots
+
+    n = len(history)
+    step_idx = max(0, min(step_idx, n - 1))
+    snapshot = history[step_idx]
+    layers_data = snapshot.get("layers", [])
+    n_layers = len(layers_data)
+
+    if n_layers == 0:
+        return go.Figure(), "Aucune donnée."
+
+    fig = make_subplots(
+        rows=1, cols=n_layers,
+        subplot_titles=[f"Couche {i + 1}" for i in range(n_layers)],
+        horizontal_spacing=0.08,
+    )
+
+    for col_idx, layer in enumerate(layers_data):
+        W = layer.get("weights", [])
+        if not W:
+            continue
+        W_arr = np.array(W, dtype=float)
+        if W_arr.ndim == 1:
+            W_arr = W_arr.reshape(-1, 1)
+        n_in, n_out = W_arr.shape
+
+        y_labels = [f"x{i+1}" for i in range(n_in)]
+        x_labels = [f"n{j+1}" for j in range(n_out)]
+        annotations_text = [[f"{W_arr[r, c]:.2f}" for c in range(n_out)] for r in range(n_in)]
+
+        fig.add_trace(
+            go.Heatmap(
+                z=W_arr.tolist(),
+                x=x_labels,
+                y=y_labels,
+                colorscale=[
+                    [0.0, "rgb(214,39,40)"],
+                    [0.5, "rgb(30,30,50)"],
+                    [1.0, "rgb(31,119,180)"],
+                ],
+                zmid=0,
+                showscale=col_idx == n_layers - 1,
+                colorbar=dict(
+                    thickness=10, len=0.8,
+                    title=dict(text="w", font=dict(size=10, color="#888")),
+                    tickfont=dict(size=9, color="#888"),
+                ),
+                text=annotations_text,
+                texttemplate="%{text}",
+                textfont=dict(size=11, color="#e0e0e0", family="Space Mono"),
+                hovertemplate="<b>%{y} → %{x}</b><br>w = %{z:.4f}<extra></extra>",
+            ),
+            row=1, col=col_idx + 1,
+        )
+
+    max_rows = max((len(layer.get("weights", [])) for layer in layers_data), default=1)
+    graph_h = max(220, max_rows * 54 + 80)
+
+    fig.update_layout(
+        height=graph_h,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(15,15,30,0.9)",
+        margin=dict(l=20, r=40, t=40, b=20),
+        font=dict(color="#c8c8e8", family="DM Sans"),
+    )
+    for i in range(1, n_layers + 1):
+        fig.update_xaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
+        fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
+
+    info = f"Itération  {step_idx + 1} / {n}   ·   {n_layers} couche(s)"
+    return fig, info
 
 
 def register_callbacks(app):
@@ -858,3 +942,74 @@ def register_callbacks(app):
             state.get("notification", "Prêt"),
             activation,
         )
+
+    # ---- Modal historique des poids ----
+
+    @app.callback(
+        Output("weight-history-modal", "className"),
+        Input("btn-weight-history", "n_clicks"),
+        Input("btn-close-weight-modal", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def toggle_weight_modal(open_clicks, close_clicks):
+        ctx = callback_context
+        trigger = ctx.triggered[0]["prop_id"] if ctx.triggered else ""
+        if "btn-weight-history" in trigger:
+            return "weight-modal-overlay"
+        return "weight-modal-overlay hidden"
+
+    @app.callback(
+        Output("weight-history-slider", "max"),
+        Output("weight-history-slider", "marks"),
+        Output("weight-history-slider", "value"),
+        Output("weight-modal-step-info", "children"),
+        Output("weight-history-graph", "figure"),
+        Input("btn-weight-history", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def load_weight_history(n_clicks):
+        """À l'ouverture : configure le slider ET affiche la dernière itération."""
+        import numpy as np
+        from plotly.subplots import make_subplots
+
+        try:
+            r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
+            r.raise_for_status()
+            history = r.json().get("weight_history", [])
+        except requests.RequestException:
+            return 0, {}, 0, "Backend indisponible.", go.Figure()
+
+        n = len(history)
+        if n == 0:
+            return 0, {}, 0, "Aucune itération effectuée — lancez ▶ pour commencer.", go.Figure()
+
+        step = max(1, n // 10)
+        marks = {i: str(i + 1) for i in range(0, n, step)}
+        marks[n - 1] = str(n)
+
+        fig, info = _build_weight_figure(history, n - 1)
+        return n - 1, marks, n - 1, info, fig
+
+    @app.callback(
+        Output("weight-history-graph", "figure", allow_duplicate=True),
+        Output("weight-modal-step-info", "children", allow_duplicate=True),
+        Input("weight-history-slider", "value"),
+        prevent_initial_call=True,
+    )
+    def update_weight_history_figure(step_idx):
+        """Met à jour la figure quand le slider bouge."""
+        import numpy as np
+
+        try:
+            r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
+            r.raise_for_status()
+            history = r.json().get("weight_history", [])
+        except requests.RequestException:
+            return go.Figure(), "Backend indisponible."
+
+        n = len(history)
+        if n == 0 or step_idx is None:
+            return go.Figure(), "Aucune itération effectuée."
+
+        fig, info = _build_weight_figure(history, int(step_idx))
+        return fig, info
