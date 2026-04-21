@@ -136,10 +136,10 @@ def build_layout():
                                         [html.Span("▶", style={"fontSize": "20px"})],
                                         id="btn-play",
                                         className="btn-play",
-                                        title="Lancer une itération",
+                                        title="Lancer un forward pass",
                                     ),
                                     html.Span(
-                                        "Itération",
+                                        "Forward",
                                         style={
                                             "fontSize": "11px",
                                             "color": "#888",
@@ -147,8 +147,26 @@ def build_layout():
                                             "fontFamily": "DM Sans",
                                         },
                                     ),
+                                    html.Button("Next Point ⏭", id="btn-next-point", className="btn-mini", title="Passer au point suivant"),
                                     html.Button("Reset", id="btn-reset", className="btn-mini"),
-                                    html.Button("Generate Moon Dataset", id="btn-gen-dataset", className="btn-mini", title="Générer un dataset moons"),
+                                    html.Div(
+                                        [
+                                            dcc.Dropdown(
+                                                id="select-dataset",
+                                                options=[
+                                                    {"label": "Moons", "value": "moons"},
+                                                    {"label": "Blobs", "value": "blobs"},
+                                                    {"label": "California Housing", "value": "california"},
+                                                ],
+                                                value="moons",
+                                                clearable=False,
+                                                className="dash-dropdown",
+                                                style={"width": "120px", "fontSize": "11px"},
+                                            ),
+                                            html.Button("Generate", id="btn-gen-dataset", className="btn-mini", title="Générer le dataset sélectionné"),
+                                        ],
+                                        style={"display": "flex", "gap": "4px", "alignItems": "center", "marginTop": "4px"},
+                                    ),
                                 ],
                                 style={
                                     "display": "flex",

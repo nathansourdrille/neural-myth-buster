@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.wsgi import WSGIMiddleware
 from pydantic import BaseModel
-from sklearn.datasets import make_moons
+from sklearn.datasets import make_moons, make_blobs, fetch_california_housing
 
 from src.backend.nn_core import (
     BinaryCrossEntropy,
@@ -89,17 +89,16 @@ class SingleWeightUpdate(BaseModel):
     weight_index: int
     value: float
 
-class TrainRequest(BaseModel):
-    """Body for POST /network/train."""
-    X: list[list[float]]
-    y: list[list[float]]
-    epochs: int = 1
-    lr: float = 0.01
-    loss: str = "bce"  # key in LOSS_FUNCTIONS
-
 class PredictRequest(BaseModel):
-    """Body for POST /network/predict."""
+    """Body for POST /network/predict.
+
+    When `y` is provided the endpoint also computes the loss and runs
+    backward to populate per-neuron gradient hints (dW / db), but it
+    does **not** update the weights — the user tunes them manually.
+    """
     X: list[list[float]]
+    y: list[list[float]] | None = None
+    loss: str = "bce"
 
 class AddNeuronRequest(BaseModel):
     """Body for POST /network/neuron/add."""
@@ -125,13 +124,6 @@ class ActivationUpdate(BaseModel):
     layer_index: int
     activation: str
 
-class StepRequest(BaseModel):
-    """Body for POST /network/step — single training iteration."""
-    X: list[list[float]]
-    y: list[list[float]]
-    lr: float = 0.05
-    loss: str = "bce"
-
 # --- Response Models ---
 class NetworkResponse(BaseModel):
     status: str
@@ -140,12 +132,6 @@ class NetworkResponse(BaseModel):
 class LayerUpdateResponse(BaseModel):
     status: str
     updated_layer: dict[str, Any]
-
-class TrainResponse(BaseModel):
-    status: str
-    epochs: int
-    final_loss: float
-    loss_history: list[float]
 
 class PredictResponse(BaseModel):
     status: str
@@ -162,6 +148,7 @@ class LossHistoryResponse(BaseModel):
 
 class DatasetCreate(BaseModel):
     """Body for POST /dataset."""
+    dataset_type: str = "moons"   # "moons", "blobs", or "regression"
     n_samples: int = 200
     noise: float = 0.2
     random_state: int | None = None
@@ -359,65 +346,49 @@ def update_single_weight(body: SingleWeightUpdate):
 
 
 # ---------------------------------------------------------------------------
-# Training & Prediction Routes
+# Prediction Routes
 # ---------------------------------------------------------------------------
 
-@app.post("/network/train", tags=["training"], response_model=TrainResponse)
-def train_network(body: TrainRequest):
-    """
-    Train the network for N epochs.
-
-    Example body:
-        {"X": [[0,0],[0,1],[1,0],[1,1]], "y": [[0],[1],[1],[0]],
-         "epochs": 100, "lr": 0.1, "loss": "bce"}
-    """
-    mlp = get_mlp()
-
-    if mlp is None:
-        raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
-
-    loss_key = body.loss.lower()
-    if loss_key not in LOSS_FUNCTIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown loss '{body.loss}'. Choose from: {list(LOSS_FUNCTIONS.keys())}",
-        )
-
-    X = np.array(body.X)
-    y = np.array(body.y)
-    loss_fn = LOSS_FUNCTIONS[loss_key]()
-
-    losses = mlp.train(X, y, loss_fn=loss_fn, lr=body.lr, epochs=body.epochs)
-
-    return {
-        "status": "success",
-        "epochs": body.epochs,
-        "final_loss": losses[-1],
-        "loss_history": losses,
-    }
-
-
-@app.post("/network/predict", tags=["training"], response_model=PredictResponse)
+@app.post("/network/predict", tags=["training"])
 def predict(body: PredictRequest):
     """
-    Run a forward pass (inference) on the current network.
+    Run a forward pass on the current network.
 
-    Example body:
-        {"X": [[0, 1], [1, 0]]}
+    - If only ``X`` is provided → pure inference (predictions only).
+    - If ``y`` is also provided → also computes the loss and runs backward
+      to populate gradient hints, but does **not** update the weights.
     """
-    print(body)
     mlp = get_mlp()
 
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet. POST /network first.")
 
     X = np.array(body.X)
-    output = mlp.predict(X)
+    y_pred = mlp.forward(X)
 
-    return {
+    result: dict = {
         "status": "success",
-        "predictions": output.tolist(),
+        "predictions": y_pred.tolist(),
     }
+
+    # When ground-truth labels are supplied, compute loss + gradient hints
+    if body.y is not None:
+        loss_key = body.loss.lower()
+        if loss_key not in LOSS_FUNCTIONS:
+            raise HTTPException(status_code=400, detail=f"Unknown loss '{body.loss}'.")
+
+        y_true = np.array(body.y)
+        loss_fn = LOSS_FUNCTIONS[loss_key]()
+        loss_val = loss_fn.forward(y_pred, y_true)
+        dLoss = loss_fn.backward()
+        mlp.backward(dLoss)  # populate dW/db for gradient hints — NO step()
+
+        result["loss"] = float(loss_val)
+        result["network"] = mlp.to_dict()
+
+        _log_all_weights(mlp, "POST /network/predict — forward + gradients (no weight update)")
+
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -427,14 +398,54 @@ def predict(body: PredictRequest):
 @app.post("/dataset", tags=["dataset"], response_model=DatasetResponse)
 def create_dataset(body: DatasetCreate):
     """
-    Generate a 2-D moons dataset and store it for per-sample training.
+    Generate a 2-D dataset and store it for per-sample training.
 
-    Example body:
-        {"n_samples": 200, "noise": 0.2}
+    Supported dataset_type values:
+        - "moons"      — sklearn make_moons (binary classification)
+        - "blobs"      — sklearn make_blobs with 2 centres (binary classification)
+        - "california_housing" — sklearn california_housing (regression)
     """
-    X, y = make_moons(n_samples=body.n_samples, noise=body.noise,
-                      random_state=body.random_state)
-    y = y.reshape(-1, 1).astype(float)
+    ds_type = body.dataset_type.lower()
+
+    if ds_type == "moons":
+        X, y = make_moons(n_samples=body.n_samples, noise=body.noise,
+                          random_state=body.random_state)
+        print("Generated moons dataset with shape: ", X.shape, y.shape)
+        y = y.reshape(-1, 1).astype(float)
+
+    elif ds_type == "blobs":
+        X, y = make_blobs(n_samples=body.n_samples, centers=2, n_features=2,
+                          cluster_std=max(0.1, body.noise * 3),
+                          random_state=body.random_state)
+        print("Generated blobs dataset with shape: ", X.shape, y.shape)
+        y = y.reshape(-1, 1).astype(float)
+
+    elif ds_type == "california":
+        california_housing = fetch_california_housing()
+        X_full = california_housing.data[:, :2]  
+        y_full = california_housing.target 
+
+        # Normalisation
+        X_full = (X_full - X_full.min(axis=0)) / (X_full.max(axis=0) - X_full.min(axis=0))
+
+        y_min, y_max = y_full.min(), y_full.max()
+        y_full = (y_full - y_min) / (y_max - y_min)
+
+        rng = np.random.default_rng(body.random_state)
+        n = min(body.n_samples, len(X_full))
+        indices = rng.choice(len(X_full), size=n, replace=False)
+        
+        X = X_full[indices]
+        y = y_full[indices].reshape(-1, 1)
+        print("Generated california dataset with shape: ", X_full.shape, y_full.shape)
+
+
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown dataset_type '{body.dataset_type}'. Choose from: moons, blobs, california",
+        )
+
     set_dataset(X, y)
     return {
         "status": "success",
@@ -641,47 +652,6 @@ def update_activation(body: ActivationUpdate):
     mlp.layers[body.layer_index].activation = ACTIVATIONS[act_key]()
     print(f"[WEIGHTS] PATCH /network/activation — layer {body.layer_index} → {act_key}")
     return {"status": "success", "network": mlp.to_dict()}
-
-
-# ---------------------------------------------------------------------------
-# Single training step (1 iteration)
-# ---------------------------------------------------------------------------
-
-@app.post("/network/step", tags=["training"])
-def train_single_step(body: StepRequest):
-    """
-    Execute ONE training step: forward → loss → backward → update weights.
-    Returns the updated network with per-neuron gradients.
-    """
-    mlp = get_mlp()
-    if mlp is None:
-        raise HTTPException(status_code=404, detail="No network created yet.")
-
-    loss_key = body.loss.lower()
-    if loss_key not in LOSS_FUNCTIONS:
-        raise HTTPException(status_code=400, detail=f"Unknown loss '{body.loss}'.")
-
-    X = np.array(body.X)
-    y = np.array(body.y)
-    loss_fn = LOSS_FUNCTIONS[loss_key]()
-
-    loss_val = mlp.train_step(X, y, loss_fn=loss_fn, lr=body.lr)
-
-    _log_all_weights(mlp, "POST /network/step — 1 iteration done")
-    # Log gradients
-    print("[WEIGHTS] Gradients after step:")
-    for i, layer in enumerate(mlp.layers):
-        if hasattr(layer, 'dW') and layer.dW is not None:
-            print(f"[WEIGHTS]   Layer {i} dW = {layer.dW.tolist()}")
-        if hasattr(layer, 'db') and layer.db is not None:
-            print(f"[WEIGHTS]   Layer {i} db = {layer.db.tolist()}")
-
-    return {
-        "status": "success",
-        "loss": loss_val,
-        "network": mlp.to_dict(),
-    }
-
 
 # ---------------------------------------------------------------------------
 # Route principale

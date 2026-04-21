@@ -313,73 +313,103 @@ def _rebuild_state_from_backend(state: dict, network: dict):
     state["layers"] = new_layers
 
 
-def _run_backend_iteration(state: dict) -> str:
-    layers = _get_layers(state)
-    if not layers or not layers[0].get("neurons"):
-        return "Aucun réseau à entraîner. Ajoutez au moins une couche avec des neurones."
+def _ensure_dataset_exists() -> str | None:
+    """Make sure a moons dataset is available. Returns error message or None."""
+    try:
+        ds_check = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
+        if ds_check.status_code == 404:
+            requests.post(
+                f"{API_URL}/dataset",
+                json={"n_samples": 200, "noise": 0.2},
+                timeout=REQUEST_TIMEOUT_S,
+            ).raise_for_status()
+    except requests.RequestException:
+        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+    return None
+
+
+def _advance_to_next_point(state: dict) -> str:
+    """Fetch the next data-point from the shuffled queue and store it in state.
+
+    Clears any existing gradients so the user starts fresh.
+    """
+    err = _ensure_dataset_exists()
+    if err:
+        return err
 
     try:
-        # ---- Ensure a moons dataset exists --------------------------------
-        try:
-            ds_check = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
-            if ds_check.status_code == 404:
-                requests.post(
-                    f"{API_URL}/dataset",
-                    json={"n_samples": 200, "noise": 0.2},
-                    timeout=REQUEST_TIMEOUT_S,
-                ).raise_for_status()
-        except requests.RequestException:
-            return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
-
-        # ---- Pick ONE random sample from the dataset (no repeats per epoch)
         sample_res = requests.get(f"{API_URL}/dataset/sample", timeout=REQUEST_TIMEOUT_S)
         sample_res.raise_for_status()
         sample = sample_res.json()
-        X = [sample["X"]]          # shape (1, 2)
-        y = [sample["y"]]          # shape (1, 1)
-        input_dim = len(sample["X"])  # should be 2 for moons
 
-        # Store ground-truth label of this sample; save previous as last_label
-        state["last_label"] = state.get("label")
+        state["current_X"] = sample["X"]       # list[float], e.g. [x1, x2]
+        state["current_y"] = sample["y"]       # list[float], e.g. [0.0] or [1.0]
         state["label"] = int(_safe_float(sample["y"][0], 0.0))
 
-        # Rebuild the network with the correct input dimension
+        # Clear gradients on every neuron so the display resets
+        for layer in _get_layers(state):
+            for neuron in layer.get("neurons", []):
+                neuron["gradient"] = None
+
+        epoch = sample.get("epoch", "?")
+        remaining = sample.get("remaining", "?")
+        return f"Point suivant chargé (epoch {epoch}, {remaining} restants)"
+    except requests.RequestException:
+        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+
+
+def _run_forward_pass(state: dict) -> str:
+    """Run a **forward-only** pass on the current data-point.
+
+    Computes loss and gradient hints but does NOT update weights.
+    If no data-point has been loaded yet, fetches the first one.
+    """
+    layers = _get_layers(state)
+    if not layers or not layers[0].get("neurons"):
+        return "Aucun réseau. Ajoutez au moins une couche avec des neurones."
+
+    try:
+        # Auto-fetch first sample if none loaded yet
+        if state.get("current_X") is None:
+            msg = _advance_to_next_point(state)
+            if "indisponible" in msg:
+                return msg
+
+        X = [state["current_X"]]   # shape (1, 2)
+        y = [state["current_y"]]   # shape (1, 1)
+        input_dim = len(state["current_X"])
+
+        # Sync frontend weights → backend
         _sync_backend_from_state(state, input_dim=input_dim)
 
-        # Use the /network/step endpoint — single iteration with gradients
-        step_res = requests.post(
-            f"{API_URL}/network/step",
-            json={"X": X, "y": y, "lr": 0.05, "loss": "bce"},
+        # Forward + gradient hints (no weight update)
+        pred_res = requests.post(
+            f"{API_URL}/network/predict",
+            json={"X": X, "y": y, "loss": "bce"},
             timeout=REQUEST_TIMEOUT_S,
         )
-        step_res.raise_for_status()
-        step_data = step_res.json()
+        pred_res.raise_for_status()
+        pred_data = pred_res.json()
 
-        final_loss = _safe_float(step_data.get("loss"), 0.0)
+        # Loss
+        final_loss = _safe_float(pred_data.get("loss"), 0.0)
         state["loss"] = final_loss
         state["norm_loss"] = final_loss
         history = list(state.get("loss_history", []))
         history.append(final_loss)
         state["loss_history"] = history[-40:]
 
-        # Apply weights + gradients from the response
-        network = step_data.get("network", {})
+        # Gradient hints (weights are NOT changed)
+        network = pred_data.get("network", {})
         if network:
             _apply_backend_network(state, network)
 
-        pred_res = requests.post(
-            f"{API_URL}/network/predict",
-            json={"X": X},
-            timeout=REQUEST_TIMEOUT_S,
-        )
-        pred_res.raise_for_status()
-        preds = pred_res.json().get("predictions", [])
+        # Prediction label
+        preds = pred_data.get("predictions", [])
         if preds and preds[0]:
             state["predicted_label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
 
-        epoch = sample.get("epoch", "?")
-        remaining = sample.get("remaining", "?")
-        return f"Itération backend exécutée (epoch {epoch}, {remaining} restants)"
+        return "Forward exécuté — ajustez les poids puis relancez ▶"
     except requests.RequestException:
         return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
     except ValueError as exc:
@@ -429,6 +459,7 @@ def register_callbacks(app):
         Output("select-activation", "value"),
         Input("network-graph", "clickData"),
         Input("btn-play", "n_clicks"),
+        Input("btn-next-point", "n_clicks"),
         Input("btn-reset", "n_clicks"),
         Input({"type": "btn-plus", "index": ALL}, "n_clicks"),
         Input({"type": "btn-minus", "index": ALL}, "n_clicks"),
@@ -442,11 +473,13 @@ def register_callbacks(app):
         Input("btn-remove-layer", "n_clicks"),
         Input("btn-gen-dataset", "n_clicks"),
         State("store-state", "data"),
+        State("select-dataset", "value"),
         prevent_initial_call=False,
     )
     def handle_interactions(
         click_data,
         play_clicks,
+        next_point_clicks,
         reset_clicks,
         plus_clicks,
         minus_clicks,
@@ -460,10 +493,12 @@ def register_callbacks(app):
         remove_layer_clicks,
         gen_dataset_clicks,
         state,
+        dataset_type,
     ):
         """Gestionnaire principal des interactions UI."""
         _ = (
             play_clicks,
+            next_point_clicks,
             reset_clicks,
             plus_clicks,
             minus_clicks,
@@ -484,15 +519,18 @@ def register_callbacks(app):
 
         # Gestion génération dataset
         if isinstance(triggered_id, str) and triggered_id == "btn-gen-dataset" and (gen_dataset_clicks or 0) > 0:
+            ds_type = dataset_type or "moons"
             try:
                 ds_res = requests.post(
                     f"{API_URL}/dataset",
-                    json={"n_samples": 200, "noise": 0.2},
+                    json={"dataset_type": ds_type, "n_samples": 200, "noise": 0.2},
                     timeout=REQUEST_TIMEOUT_S,
                 )
                 ds_res.raise_for_status()
                 n = ds_res.json().get("n_samples", 0)
-                toast_message = f"Dataset moons généré ({n} points)"
+                # Auto-load the first data point so the label is visible immediately
+                _advance_to_next_point(state)
+                toast_message = f"Dataset {ds_type} généré ({n} points)"
             except requests.RequestException:
                 toast_message = "Backend indisponible. Lancez le serveur FastAPI."
 
@@ -564,7 +602,10 @@ def register_callbacks(app):
             toast_message = "État réinitialisé"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-play":
-            toast_message = _run_backend_iteration(state)
+            toast_message = _run_forward_pass(state)
+
+        if isinstance(triggered_id, str) and triggered_id == "btn-next-point" and (next_point_clicks or 0) > 0:
+            toast_message = _advance_to_next_point(state)
 
         if "network-graph.clickData" in trigger and click_data:
             pts = click_data.get("points", [])
@@ -682,33 +723,17 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
-        # Build label display with current, last true, and last predicted
+        # Build label display — show only current label
         current_lbl = state.get("label")
-        last_lbl = state.get("last_label")
-        pred_lbl = state.get("predicted_label")
-
-        def _lbl_str(v):
-            return str(v) if v is not None else "?"
-
-        def _pred_color(pred, truth):
-            if pred is None or truth is None:
-                return "#888"
-            return "#2ecc71" if pred == truth else "#e74c3c"
-
-        label_display = html.Div([
-            html.Div([
-                html.Span("Courant", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
-                html.Span(_lbl_str(current_lbl), style={"fontSize": "22px", "fontFamily": "Space Mono", "color": "#e0e0e0", "fontWeight": "700"}),
-            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
-            html.Div([
-                html.Span("Vrai (n-1)", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
-                html.Span(_lbl_str(last_lbl), style={"fontSize": "18px", "fontFamily": "Space Mono", "color": "#aaa"}),
-            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
-            html.Div([
-                html.Span("Prédit (n-1)", style={"color": "#888", "fontSize": "10px", "fontFamily": "DM Sans"}),
-                html.Span(_lbl_str(pred_lbl), style={"fontSize": "18px", "fontFamily": "Space Mono", "color": _pred_color(pred_lbl, last_lbl), "fontWeight": "700"}),
-            ], style={"display": "flex", "flexDirection": "column", "alignItems": "center", "flex": "1"}),
-        ], style={"display": "flex", "gap": "8px", "justifyContent": "space-around"})
+        label_display = html.Span(
+            str(current_lbl) if current_lbl is not None else "?",
+            style={
+                "fontSize": "28px",
+                "fontFamily": "Space Mono",
+                "color": "#e0e0e0",
+                "fontWeight": "700",
+            },
+        )
 
         return (
             state,
