@@ -8,6 +8,7 @@ ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
 class NeuralMythBuster(ctk.CTk):
+    """ """
     # def __init__(self):
     #     super().__init__()
 
@@ -97,6 +98,7 @@ class NeuralMythBuster(ctk.CTk):
     #     ctk.CTkLabel(gradient, text="Aide", font=("Roboto", 20, "bold")).pack(pady=10)
 
     def __init__(self):
+        """ """
         super().__init__()
 
         self.title("Neural Myth Buster - Desktop")

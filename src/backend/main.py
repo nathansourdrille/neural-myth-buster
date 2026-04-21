@@ -126,22 +126,27 @@ class ActivationUpdate(BaseModel):
 
 # --- Response Models ---
 class NetworkResponse(BaseModel):
+    """ """
     status: str
     network: dict[str, Any]
 
 class LayerUpdateResponse(BaseModel):
+    """ """
     status: str
     updated_layer: dict[str, Any]
 
 class PredictResponse(BaseModel):
+    """ """
     status: str
     predictions: list[list[float]]
 
 class WeightHistoryResponse(BaseModel):
+    """ """
     status: str
     weight_history: list[Any]
 
 class LossHistoryResponse(BaseModel):
+    """ """
     status: str
     loss_history: list[float]
 
@@ -154,12 +159,14 @@ class DatasetCreate(BaseModel):
     random_state: int | None = None
 
 class DatasetResponse(BaseModel):
+    """ """
     status: str
     n_samples: int
     X: list[list[float]]
     y: list[list[float]]
 
 class SampleResponse(BaseModel):
+    """ """
     status: str
     index: int
     epoch: int
@@ -170,7 +177,14 @@ class SampleResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _log_all_weights(mlp: MultiLayerPerceptron, context: str = ""):
-    """Print weights per neuron (incoming weights) to mirror the frontend."""
+    """Print weights per neuron (incoming weights) to mirror the frontend.
+
+    :param mlp: MultiLayerPerceptron:
+    :param context: str:  (Default value = "")
+    :param mlp: MultiLayerPerceptron: 
+    :param context: str:  (Default value = "")
+
+    """
     print(f"\n[WEIGHTS] === {context} ===")
     for i, layer in enumerate(mlp.layers):
         n_neurons = layer.W.shape[1]
@@ -194,12 +208,15 @@ def _log_all_weights(mlp: MultiLayerPerceptron, context: str = ""):
 
 @app.post("/network", tags=["network"], response_model=NetworkResponse)
 def create_network(body: NetworkCreate):
-    """
-    Create a new MLP from the given layer specifications.
-
+    """Create a new MLP from the given layer specifications.
+    
     Example body:
         {"layers": [{"n_in": 2, "n_out": 4, "activation": "relu"},
                      {"n_in": 4, "n_out": 1, "activation": "sigmoid"}]}
+
+    :param body: NetworkCreate:
+    :param body: NetworkCreate: 
+
     """
     # global mlp
 
@@ -229,7 +246,7 @@ def create_network(body: NetworkCreate):
 
 @app.get("/network/weights", tags=["network"])
 def get_current_weights():
-    """Return the current MLP weights (live, not history)."""
+    """ """
     mlp = get_mlp()
 
     if mlp is None:
@@ -243,13 +260,16 @@ def get_current_weights():
 
 @app.patch("/network/weights", tags=["network"], response_model=LayerUpdateResponse)
 def update_weights(body: WeightUpdate):
-    """
-    Update the weights and/or biases of a specific layer.
-
+    """Update the weights and/or biases of a specific layer.
+    
     Send a JSON body with:
         - layer_index: int  (0-based)
         - weights: [[...], ...]  (optional, shape must match)
         - biases: [...]          (optional, shape must match)
+
+    :param body: WeightUpdate:
+    :param body: WeightUpdate: 
+
     """
     mlp = get_mlp()
 
@@ -291,14 +311,17 @@ def update_weights(body: WeightUpdate):
 
 @app.patch("/network/weights/single", tags=["network"])
 def update_single_weight(body: SingleWeightUpdate):
-    """
-    Update a single weight in the network.
-
+    """Update a single weight in the network.
+    
     Send a JSON body with:
         - layer_index: int   (0-based)
         - neuron_index: int  (0-based, column in W)
         - weight_index: int  (0-based, row in W)
         - value: float       (new weight value)
+
+    :param body: SingleWeightUpdate:
+    :param body: SingleWeightUpdate: 
+
     """
     mlp = get_mlp()
 
@@ -356,8 +379,7 @@ def predict(body: PredictRequest):
 
     - If only ``X`` is provided → pure inference (predictions only).
     - If ``y`` is also provided → also computes the loss and runs backward
-      to populate gradient hints, but does **not** update the weights.
-    """
+      to populate gradient hints, but does **not** update the weights."""
     mlp = get_mlp()
 
     if mlp is None:
@@ -404,7 +426,9 @@ def create_dataset(body: DatasetCreate):
         - "moons"      — sklearn make_moons (binary classification)
         - "blobs"      — sklearn make_blobs with 2 centres (binary classification)
         - "california_housing" — sklearn california_housing (regression)
+    Generate a 2-D moons dataset and store it for per-sample training.
     """
+
     ds_type = body.dataset_type.lower()
 
     if ds_type == "moons":
@@ -457,7 +481,7 @@ def create_dataset(body: DatasetCreate):
 
 @app.get("/dataset", tags=["dataset"], response_model=DatasetResponse)
 def get_dataset_route():
-    """Return the full stored dataset."""
+    """ """
     X, y = get_dataset()
     if X is None:
         raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
@@ -471,7 +495,7 @@ def get_dataset_route():
 
 @app.get("/dataset/sample", tags=["dataset"], response_model=SampleResponse)
 def get_next_sample():
-    """Return the next sample from the shuffled queue (no repeats per epoch)."""
+    """ """
     X, y = get_dataset()
     if X is None:
         raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
@@ -523,7 +547,12 @@ def get_loss_history():
 
 @app.post("/network/neuron/add", tags=["network"])
 def add_neuron(body: AddNeuronRequest):
-    """Add a neuron to the specified layer."""
+    """Add a neuron to the specified layer.
+
+    :param body: AddNeuronRequest:
+    :param body: AddNeuronRequest: 
+
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -550,7 +579,12 @@ def add_neuron(body: AddNeuronRequest):
 
 @app.post("/network/neuron/remove", tags=["network"])
 def remove_neuron(body: RemoveNeuronRequest):
-    """Remove a neuron from the specified layer."""
+    """Remove a neuron from the specified layer.
+
+    :param body: RemoveNeuronRequest:
+    :param body: RemoveNeuronRequest: 
+
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -578,7 +612,12 @@ def remove_neuron(body: RemoveNeuronRequest):
 
 @app.post("/network/layer/add", tags=["network"])
 def add_layer(body: AddLayerRequest):
-    """Insert a new layer after the specified index."""
+    """Insert a new layer after the specified index.
+
+    :param body: AddLayerRequest:
+    :param body: AddLayerRequest: 
+
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -609,7 +648,12 @@ def add_layer(body: AddLayerRequest):
 
 @app.post("/network/layer/remove", tags=["network"])
 def remove_layer(body: RemoveLayerRequest):
-    """Remove the layer at the specified index."""
+    """Remove the layer at the specified index.
+
+    :param body: RemoveLayerRequest:
+    :param body: RemoveLayerRequest: 
+
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -637,7 +681,12 @@ def remove_layer(body: RemoveLayerRequest):
 
 @app.patch("/network/activation", tags=["network"])
 def update_activation(body: ActivationUpdate):
-    """Change the activation function of a specific layer."""
+    """Change the activation function of a specific layer.
+
+    :param body: ActivationUpdate:
+    :param body: ActivationUpdate: 
+
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -659,6 +708,7 @@ def update_activation(body: ActivationUpdate):
 
 @app.get("/api/status")
 def status():
+    """ """
     return {"status": "online"}
 
 app.mount("/", WSGIMiddleware(dash_app.server))

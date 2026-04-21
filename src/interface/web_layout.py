@@ -12,6 +12,12 @@ except ModuleNotFoundError:
 
 
 def _initial_selected_neuron_data(initial_state: dict):
+    """
+
+    :param initial_state: dict:
+    :param initial_state: dict: 
+
+    """
     layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
     selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
     neurons = layers[selected_layer].get("neurons", [])
@@ -22,6 +28,7 @@ def _initial_selected_neuron_data(initial_state: dict):
 
 
 def build_layout():
+    """ """
     initial_state = init_state()
     selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data(initial_state)
 
@@ -129,6 +136,28 @@ def build_layout():
                                     ),
                                 ],
                                 className="result-card",
+                            ),
+                            html.Div(
+                                [
+                                    html.Span("2 MOONS", className="result-label"),
+                                    dcc.Graph(
+                                        id="moons-graph",
+                                        config={"displayModeBar": False, "staticPlot": True},
+                                        style={"height": "190px", "width": "100%"},
+                                        figure=go.Figure(
+                                            layout=go.Layout(
+                                                paper_bgcolor="rgba(0,0,0,0)",
+                                                plot_bgcolor="rgba(10,10,20,0.6)",
+                                                margin=dict(l=0, r=0, t=0, b=0),
+                                                xaxis=dict(visible=False, fixedrange=True),
+                                                yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+                                                showlegend=False,
+                                            )
+                                        ),
+                                    ),
+                                ],
+                                className="result-card",
+                                style={"padding": "6px 4px"},
                             ),
                             html.Div(
                                 [
