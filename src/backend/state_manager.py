@@ -13,6 +13,8 @@ mlp_instance: MultiLayerPerceptron | None = None
 # ---------------------------------------------------------------------------
 _dataset_X: np.ndarray | None = None
 _dataset_y: np.ndarray | None = None
+_val_X: np.ndarray | None = None
+_val_y: np.ndarray | None = None
 _sample_queue: list[int] = []   # shuffled indices; pop from front
 _current_epoch: int = 0
 
@@ -36,6 +38,16 @@ def set_dataset(X: np.ndarray, y: np.ndarray) -> None:
     _dataset_y = y
     _sample_queue = []
     _current_epoch = 0
+
+
+def get_val_dataset() -> tuple[np.ndarray | None, np.ndarray | None]:
+    return _val_X, _val_y
+
+
+def set_val_dataset(X: np.ndarray, y: np.ndarray) -> None:
+    global _val_X, _val_y
+    _val_X = X
+    _val_y = y
 
 
 def next_sample_index() -> tuple[int, int, bool]:

@@ -24,6 +24,7 @@ from src.backend.nn_core import (
 from src.interface.web_app import app as dash_app
 from src.backend.state_manager import (
     set_mlp, get_mlp, get_dataset, set_dataset,
+    get_val_dataset, set_val_dataset,
     next_sample_index, get_current_epoch, samples_remaining,
 )
 
@@ -470,12 +471,25 @@ def create_dataset(body: DatasetCreate):
             detail=f"Unknown dataset_type '{body.dataset_type}'. Choose from: moons, blobs, california",
         )
 
-    set_dataset(X, y)
+    # 80/20 train/val split
+    n_total = len(X)
+    n_val = max(1, int(n_total * 0.2))
+    rng_split = np.random.default_rng(body.random_state)
+    perm = rng_split.permutation(n_total)
+    val_idx = perm[:n_val]
+    train_idx = perm[n_val:]
+
+    X_train, y_train = X[train_idx], y[train_idx]
+    X_val, y_val = X[val_idx], y[val_idx]
+
+    set_dataset(X_train, y_train)
+    set_val_dataset(X_val, y_val)
     return {
         "status": "success",
-        "n_samples": len(X),
-        "X": X.tolist(),
-        "y": y.tolist(),
+        "n_samples": len(X_train),
+        "n_val": len(X_val),
+        "X": X_train.tolist(),
+        "y": y_train.tolist(),
     }
 
 
@@ -508,6 +522,28 @@ def get_next_sample():
         "new_epoch": new_epoch,
         "X": X[idx].tolist(),
         "y": y[idx].tolist(),
+    }
+
+
+@app.get("/dataset/validation_loss", tags=["dataset"])
+def get_validation_loss():
+    """Compute the loss on the entire validation set (forward-only, no weight update)."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+
+    X_val, y_val = get_val_dataset()
+    if X_val is None or y_val is None:
+        raise HTTPException(status_code=404, detail="No validation set available.")
+
+    y_pred = mlp.forward(X_val)
+    loss_fn = BinaryCrossEntropy()
+    val_loss = loss_fn.forward(y_pred, y_val)
+
+    return {
+        "status": "success",
+        "val_loss": float(val_loss),
+        "n_val": len(X_val),
     }
 
 

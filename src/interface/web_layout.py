@@ -110,6 +110,17 @@ def build_layout():
                             ),
                             html.Div(
                                 [
+                                    html.Span("VAL LOSS", className="result-label"),
+                                    html.Div(
+                                        id="display-val-loss",
+                                        children=make_loss_badge(None),
+                                        className="result-value-loss",
+                                    ),
+                                ],
+                                className="result-card",
+                            ),
+                            html.Div(
+                                [
                                     html.Span("HISTORIQUE", className="result-label"),
                                     dcc.Graph(
                                         id="loss-history-graph",

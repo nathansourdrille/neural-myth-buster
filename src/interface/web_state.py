@@ -39,6 +39,8 @@ DEFAULT_STATE: dict = {
     "notification": "Aucun réseau. Configurez votre MLP ci-dessous.",
     # Indicateur : le réseau est-il initialisé ?
     "initialized": False,
+    "val_loss": None,
+    "val_loss_history": [],
 }
  
 # ---------------------------------------------------------------------------

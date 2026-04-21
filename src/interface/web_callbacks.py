@@ -409,6 +409,16 @@ def _run_forward_pass(state: dict) -> str:
         if preds and preds[0]:
             state["predicted_label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
 
+        val_res = requests.get(f"{API_URL}/dataset/validation_loss", timeout=REQUEST_TIMEOUT_S)
+        if val_res.ok:
+            val_loss = _safe_float(val_res.json().get("val_loss"), None)
+            if val_loss is not None:
+                state["val_loss"] = val_loss
+                print(f"[DEBUG][VAL_LOSS]: {val_loss}")
+                val_history = list(state.get("val_loss_history", []))
+                val_history.append(val_loss)
+                state["val_loss_history"] = val_history[-40:]
+
         return "Forward exécuté — ajustez les poids puis relancez ▶"
     except requests.RequestException:
         return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
@@ -588,6 +598,7 @@ def register_callbacks(app):
         Output("neuron-title", "children"),
         Output("display-label", "children"),
         Output("display-loss", "children"),
+        Output("display-val-loss", "children"),
         Output("gradient-info", "children"),
         Output("loss-history-graph", "figure"),
         Output("feedback-toast", "className"),
@@ -832,6 +843,7 @@ def register_callbacks(app):
             neuron_title = f"L{selected_layer_idx + 1} · N{selected_neuron_idx + 1}"
 
         loss_badge = make_loss_badge(state.get("norm_loss"))
+        val_loss_badge = make_loss_badge(state.get("val_loss"))
 
         show_grad = bool(gradient_toggle)
         if show_grad and gradient is not None and isinstance(gradient, dict):
@@ -877,6 +889,7 @@ def register_callbacks(app):
             neuron_title,
             label_display,
             loss_badge,
+            val_loss_badge,
             grad_html,
             loss_history_fig,
             toast_class,
