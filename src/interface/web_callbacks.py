@@ -159,7 +159,7 @@ def _safe_float(value, default: float = 0.0) -> float:
 
 def _backend_activation(activation: str) -> str:
     act = (activation or "sigmoid").lower()
-    return act if act in {"sigmoid", "relu"} else "sigmoid"
+    return act if act in {"sigmoid", "relu", "tanh"} else "sigmoid"
 
 
 def _build_backend_specs(state: dict, input_dim: int | None = None) -> list[dict]:

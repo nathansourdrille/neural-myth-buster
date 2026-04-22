@@ -15,10 +15,12 @@ from sklearn.datasets import make_moons, make_blobs, fetch_california_housing
 
 from src.backend.nn_core import (
     BinaryCrossEntropy,
+    MeanSquaredError,
     DenseLayerVectorized,
     MultiLayerPerceptron,
     ReLU,
     Sigmoid,
+    TanH
 )
 
 from src.interface.web_app import app as dash_app
@@ -57,10 +59,12 @@ mlp: MultiLayerPerceptron | None = None
 ACTIVATIONS = {
     "relu": ReLU,
     "sigmoid": Sigmoid,
+    "tanh": TanH
 }
 
 LOSS_FUNCTIONS = {
     "bce": BinaryCrossEntropy,
+    "mse": MeanSquaredError
 }
 
 # ---------------------------------------------------------------------------

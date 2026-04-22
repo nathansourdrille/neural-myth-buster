@@ -58,6 +58,15 @@ class ReLU:
         """
         return dout * self.mask
 
+class TanH:
+    """Hyperbolic tangent activation: tanh(x) = (e^x - e^(-x))/(e^x + e^(-x))"""
+
+    def forward(self, y:np.array) -> np.array:
+        self.out = (np.exp(y) - np.exp(-y))/(np.exp(y) + np.exp(-y))
+        return self.out
+
+    def backward(self, dout:np.array) -> np.array:
+        return 1 - self.out**2
 
 # ---------------------------------------------------------------------------
 # Loss Functions
@@ -95,6 +104,18 @@ class BinaryCrossEntropy:
         N = self.y_true.shape[0]
         return (self.y_pred - self.y_true) / (self.y_pred * (1 - self.y_pred)) / N
 
+class MeanSquaredError:
+    """
+    Mean squared error loss.
+    """
+    def forward(self, y_pred: np.ndarray, y_true: np.ndarray, eps:float = 1e-12)-> float:
+        self.y_true = y_true
+        self.y_pred = np.clip(y_pred, eps, 1.0 - eps)
+        loss = (y_true-y_pred)**2
+        return 1/y_pred.size*np.sum(loss)
+
+    def backward(self) -> np.ndarray:
+        return 2 * (self.y_true - self.y_pred)
 
 # ---------------------------------------------------------------------------
 # Layers
