@@ -530,7 +530,7 @@ def get_next_sample():
 
 
 @app.get("/dataset/validation_loss", tags=["dataset"])
-def get_validation_loss():
+def get_validation_loss(loss: str = "bce"):
     """Compute the loss on the entire validation set (forward-only, no weight update).
 
     IMPORTANT: We save and restore each layer's cached forward-pass state
@@ -544,6 +544,10 @@ def get_validation_loss():
     X_val, y_val = get_val_dataset()
     if X_val is None or y_val is None:
         raise HTTPException(status_code=404, detail="No validation set available.")
+
+    loss_key = loss.lower()
+    if loss_key not in LOSS_FUNCTIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown loss '{loss}'.")
 
     # Save cached forward-pass state from each layer
     saved = []
@@ -562,7 +566,7 @@ def get_validation_loss():
 
     # Forward pass on validation set
     y_pred = mlp.forward(X_val)
-    loss_fn = BinaryCrossEntropy()
+    loss_fn = LOSS_FUNCTIONS[loss_key]()
     val_loss = loss_fn.forward(y_pred, y_val)
 
     # Restore cached forward-pass state

@@ -309,8 +309,14 @@ body {
     font-family: 'DM Sans', sans-serif;
 }
 
+/* Dropdown reset and container */
+.dash-dropdown {
+    background-color: transparent !important;
+}
+
+/* Main input box */
 .dash-dropdown .Select-control {
-    background: #1e1e2e !important;
+    background-color: #1e1e2e !important;
     border: 1px solid #3a3a55 !important;
     border-radius: 4px !important;
     color: #e0e0e0 !important;
@@ -318,11 +324,41 @@ body {
     font-size: 12px !important;
 }
 
+/* Arrow inside the box */
+.dash-dropdown .Select-arrow {
+    border-color: #888 transparent transparent !important;
+}
+.dash-dropdown .is-open .Select-arrow {
+    border-color: transparent transparent #888 !important;
+}
+
+/* Text of the selected item */
+.dash-dropdown .Select-value-label,
+.dash-dropdown .Select-value,
+.dash-dropdown input {
+    color: #e0e0e0 !important;
+}
+
+/* Popup menu container */
 .Select-menu-outer {
-    background: #1e1e2e !important;
+    background-color: #1e1e2e !important;
     border: 1px solid #3a3a55 !important;
     color: #e0e0e0 !important;
     font-size: 12px !important;
+    z-index: 1000 !important;
+}
+
+/* Individual options in the menu */
+.dash-dropdown .VirtualizedSelectOption {
+    background-color: #1e1e2e !important;
+    color: #e0e0e0 !important;
+    padding: 8px 12px !important;
+}
+
+/* Hover/Focused option */
+.dash-dropdown .VirtualizedSelectFocusedOption {
+    background-color: #353550 !important;
+    color: #fff !important;
 }
 
 #gradient-info {

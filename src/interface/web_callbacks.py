@@ -382,10 +382,17 @@ def _run_forward_pass(state: dict) -> str:
         # Sync frontend weights → backend
         _sync_backend_from_state(state, input_dim=input_dim)
 
+        # Map UI loss name to backend string
+        loss_name = state.get("loss_fn", "BinaryCrossEntropy").lower()
+        if "cross" in loss_name or "bce" in loss_name:
+            backend_loss = "bce"
+        else:
+            backend_loss = "mse"
+
         # Forward + gradient hints (no weight update)
         pred_res = requests.post(
             f"{API_URL}/network/predict",
-            json={"X": X, "y": y, "loss": "bce"},
+            json={"X": X, "y": y, "loss": backend_loss},
             timeout=REQUEST_TIMEOUT_S,
         )
         pred_res.raise_for_status()
@@ -409,7 +416,7 @@ def _run_forward_pass(state: dict) -> str:
         if preds and preds[0]:
             state["predicted_label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
 
-        val_res = requests.get(f"{API_URL}/dataset/validation_loss", timeout=REQUEST_TIMEOUT_S)
+        val_res = requests.get(f"{API_URL}/dataset/validation_loss?loss={backend_loss}", timeout=REQUEST_TIMEOUT_S)
         if val_res.ok:
             val_loss = _safe_float(val_res.json().get("val_loss"), None)
             if val_loss is not None:
