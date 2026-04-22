@@ -110,13 +110,26 @@ def build_layout():
                             ),
                             html.Div(
                                 [
-                                    html.Span("VAL LOSS", className="result-label"),
+                                    html.Div(
+                                        [
+                                            html.Span("VAL LOSS", className="result-label"),
+                                            html.Button(
+                                                "👁",
+                                                id="btn-toggle-val-loss",
+                                                className="btn-toggle-val",
+                                                title="Hide / Show validation loss",
+                                                n_clicks=0,
+                                            ),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center", "justifyContent": "space-between"},
+                                    ),
                                     html.Div(
                                         id="display-val-loss",
                                         children=make_loss_badge(None),
                                         className="result-value-loss",
                                     ),
                                 ],
+                                id="val-loss-container",
                                 className="result-card",
                             ),
                             html.Div(

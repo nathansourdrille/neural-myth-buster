@@ -331,6 +331,29 @@ body {
     font-family: 'Space Mono', monospace;
 }
 
+/* Val-loss toggle button */
+.btn-toggle-val {
+    background: transparent;
+    border: 1px solid #3a3a55;
+    color: #aaa;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 1px 5px;
+    line-height: 1;
+    transition: opacity 0.15s, border-color 0.15s;
+}
+.btn-toggle-val:hover {
+    border-color: #6a6aaa;
+    color: #fff;
+}
+.btn-toggle-val.toggled-off {
+    opacity: 0.4;
+}
+#val-loss-container.val-loss-hidden #display-val-loss {
+    display: none;
+}
+
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: #111; }
 ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }

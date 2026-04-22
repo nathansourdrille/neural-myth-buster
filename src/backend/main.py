@@ -527,7 +527,12 @@ def get_next_sample():
 
 @app.get("/dataset/validation_loss", tags=["dataset"])
 def get_validation_loss():
-    """Compute the loss on the entire validation set (forward-only, no weight update)."""
+    """Compute the loss on the entire validation set (forward-only, no weight update).
+
+    IMPORTANT: We save and restore each layer's cached forward-pass state
+    (self.X, self.y, and activation caches) so that gradient hints from the
+    training data point are not corrupted.
+    """
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
@@ -536,9 +541,37 @@ def get_validation_loss():
     if X_val is None or y_val is None:
         raise HTTPException(status_code=404, detail="No validation set available.")
 
+    # Save cached forward-pass state from each layer
+    saved = []
+    for layer in mlp.layers:
+        cache = {
+            "X": getattr(layer, "X", None),
+            "y": getattr(layer, "y", None),
+        }
+        # Save activation caches (Sigmoid stores .out, ReLU stores .mask)
+        act = layer.activation
+        if hasattr(act, "out"):
+            cache["act_out"] = act.out
+        if hasattr(act, "mask"):
+            cache["act_mask"] = act.mask
+        saved.append(cache)
+
+    # Forward pass on validation set
     y_pred = mlp.forward(X_val)
     loss_fn = BinaryCrossEntropy()
     val_loss = loss_fn.forward(y_pred, y_val)
+
+    # Restore cached forward-pass state
+    for layer, cache in zip(mlp.layers, saved):
+        if cache["X"] is not None:
+            layer.X = cache["X"]
+        if cache["y"] is not None:
+            layer.y = cache["y"]
+        act = layer.activation
+        if "act_out" in cache:
+            act.out = cache["act_out"]
+        if "act_mask" in cache:
+            act.mask = cache["act_mask"]
 
     return {
         "status": "success",

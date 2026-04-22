@@ -896,3 +896,28 @@ def register_callbacks(app):
             state.get("notification", "Prêt"),
             activation,
         )
+
+    # Clientside callback to toggle val-loss visibility (no server roundtrip)
+    app.clientside_callback(
+        """
+        function(n_clicks) {
+            var container = document.getElementById('val-loss-container');
+            var btn = document.getElementById('btn-toggle-val-loss');
+            if (!container || !btn) { return window.dash_clientside.no_update; }
+
+            if (n_clicks % 2 === 1) {
+                container.classList.add('val-loss-hidden');
+                btn.classList.add('toggled-off');
+                btn.title = 'Show validation loss';
+            } else {
+                container.classList.remove('val-loss-hidden');
+                btn.classList.remove('toggled-off');
+                btn.title = 'Hide validation loss';
+            }
+            return window.dash_clientside.no_update;
+        }
+        """,
+        Output("btn-toggle-val-loss", "className"),
+        Input("btn-toggle-val-loss", "n_clicks"),
+        prevent_initial_call=True,
+    )
