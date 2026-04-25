@@ -379,8 +379,14 @@ def _run_forward_pass(state: dict) -> str:
         y = [state["current_y"]]   # shape (1, 1)
         input_dim = len(state["current_X"])
 
-        # Sync frontend weights → backend
-        _sync_backend_from_state(state, input_dim=input_dim)
+        # Sync frontend weights → backend uniquement si pas encore initialisé
+        try:
+            net_check = requests.get(f"{API_URL}/network/weights", timeout=REQUEST_TIMEOUT_S)
+            backend_exists = net_check.status_code == 200
+        except requests.RequestException:
+            backend_exists = False
+        if not backend_exists:
+            _sync_backend_from_state(state, input_dim=input_dim)
 
         # Map UI loss name to backend string
         loss_name = state.get("loss_fn", "BinaryCrossEntropy").lower()
@@ -579,6 +585,116 @@ def _loss_history_figure(state: dict) -> go.Figure:
             yaxis=dict(visible=False, fixedrange=True),
         ),
     )
+
+
+def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
+    """Builds a 2-moons decision boundary figure from a weight-history snapshot."""
+    import numpy as np
+
+    fig = go.Figure()
+    grid = snapshot.get("grid") if snapshot else None
+
+    if grid:
+        xx = np.array(grid["xx"], dtype=float)
+        yy = np.array(grid["yy"], dtype=float)
+        Z = np.array(grid["Z"], dtype=float)
+        X = np.array(grid.get("X", []), dtype=float)
+        y = np.array(grid.get("y", []), dtype=float)
+
+        fig.add_trace(go.Heatmap(
+            x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
+            colorscale=[[0, "rgba(52,152,219,0.55)"], [1, "rgba(231,76,60,0.55)"]],
+            showscale=False, zmin=0, zmax=1, hoverinfo="skip",
+        ))
+        fig.add_trace(go.Contour(
+            x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
+            showscale=False,
+            contours=dict(start=0.5, end=0.5, size=0.1, coloring="none"),
+            line=dict(color="#f39c12", width=2),
+            hoverinfo="skip",
+        ))
+
+        if X.ndim == 2 and X.shape[0] > 0:
+            mask0 = y < 0.5
+            mask1 = ~mask0
+            fig.add_trace(go.Scatter(
+                x=X[mask0, 0].tolist(), y=X[mask0, 1].tolist(),
+                mode="markers", marker=dict(color="#3498db", size=4, opacity=0.8),
+                showlegend=False, hoverinfo="skip",
+            ))
+            fig.add_trace(go.Scatter(
+                x=X[mask1, 0].tolist(), y=X[mask1, 1].tolist(),
+                mode="markers", marker=dict(color="#e74c3c", size=4, opacity=0.8),
+                showlegend=False, hoverinfo="skip",
+            ))
+
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(10,10,20,0.6)",
+        margin=dict(l=0, r=0, t=0, b=0),
+        xaxis=dict(visible=False, fixedrange=True),
+        yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+        showlegend=False,
+    )
+    return fig
+
+
+def _build_weight_figure(history: list, step_idx: int):
+    """Construit les heatmaps des matrices W pour une étape de l'historique."""
+    import numpy as np
+    from plotly.subplots import make_subplots
+
+    n = len(history)
+    step_idx = max(0, min(step_idx, n - 1))
+    layers_data = history[step_idx].get("layers", [])
+    n_layers = len(layers_data)
+    if n_layers == 0:
+        return go.Figure(), "Aucune donnée."
+
+    fig = make_subplots(
+        rows=1, cols=n_layers,
+        subplot_titles=[f"Couche {i + 1}" for i in range(n_layers)],
+        horizontal_spacing=0.08,
+    )
+    for col_idx, layer in enumerate(layers_data):
+        W = layer.get("weights", [])
+        if not W:
+            continue
+        W_arr = np.array(W, dtype=float)
+        if W_arr.ndim == 1:
+            W_arr = W_arr.reshape(-1, 1)
+        n_in, n_out = W_arr.shape
+        annotations = [[f"{W_arr[r, c]:.2f}" for c in range(n_out)] for r in range(n_in)]
+        fig.add_trace(
+            go.Heatmap(
+                z=W_arr.tolist(),
+                x=[f"n{j+1}" for j in range(n_out)],
+                y=[f"x{i+1}" for i in range(n_in)],
+                colorscale=[[0.0, "rgb(214,39,40)"], [0.5, "rgb(30,30,50)"], [1.0, "rgb(31,119,180)"]],
+                zmid=0,
+                showscale=col_idx == n_layers - 1,
+                colorbar=dict(thickness=10, len=0.8, title=dict(text="w", font=dict(size=10, color="#888")), tickfont=dict(size=9, color="#888")),
+                text=annotations,
+                texttemplate="%{text}",
+                textfont=dict(size=11, color="#e0e0e0", family="Space Mono"),
+                hovertemplate="<b>%{y} → %{x}</b><br>w = %{z:.4f}<extra></extra>",
+            ),
+            row=1, col=col_idx + 1,
+        )
+
+    max_rows = max((len(l.get("weights", [])) for l in layers_data), default=1)
+    fig.update_layout(
+        height=max(220, max_rows * 54 + 80),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(15,15,30,0.9)",
+        margin=dict(l=20, r=40, t=40, b=20),
+        font=dict(color="#c8c8e8", family="DM Sans"),
+    )
+    for i in range(1, n_layers + 1):
+        fig.update_xaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
+        fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
+
+    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s)"
 
 
 def register_callbacks(app):
@@ -903,6 +1019,73 @@ def register_callbacks(app):
             state.get("notification", "Prêt"),
             activation,
         )
+
+    # ---- Modal historique des poids ----
+
+    @app.callback(
+        Output("weight-history-modal", "className"),
+        Input("btn-weight-history", "n_clicks"),
+        Input("btn-close-weight-modal", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def toggle_weight_modal(open_clicks, close_clicks):
+        trigger = callback_context.triggered[0]["prop_id"] if callback_context.triggered else ""
+        return "weight-modal-overlay" if "btn-weight-history" in trigger else "weight-modal-overlay hidden"
+
+    @app.callback(
+        Output("weight-history-slider", "max"),
+        Output("weight-history-slider", "marks"),
+        Output("weight-history-slider", "value"),
+        Output("weight-modal-step-info", "children"),
+        Output("weight-history-graph", "figure"),
+        Output("weight-history-moons-graph", "figure"),
+        Input("btn-weight-history", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def load_weight_history(n_clicks):
+        """À l'ouverture : configure le slider ET affiche la dernière itération."""
+        try:
+            r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
+            r.raise_for_status()
+            history = r.json().get("weight_history", [])
+        except requests.RequestException:
+            return 0, {}, 0, "Backend indisponible.", go.Figure(), go.Figure()
+
+        n = len(history)
+        if n == 0:
+            return 0, {}, 0, "Aucune itération effectuée — lancez ▶ pour commencer.", go.Figure(), go.Figure()
+
+        step = max(1, n // 10)
+        marks = {i: str(i + 1) for i in range(0, n, step)}
+        marks[n - 1] = str(n)
+        fig, info = _build_weight_figure(history, n - 1)
+        moons_fig = _build_moons_from_snapshot(history[n - 1])
+        return n - 1, marks, n - 1, info, fig, moons_fig
+
+    @app.callback(
+        Output("weight-history-graph", "figure", allow_duplicate=True),
+        Output("weight-modal-step-info", "children", allow_duplicate=True),
+        Output("weight-history-moons-graph", "figure", allow_duplicate=True),
+        Input("weight-history-slider", "value"),
+        prevent_initial_call=True,
+    )
+    def update_weight_history_figure(step_idx):
+        """Met à jour la figure quand le slider bouge."""
+        try:
+            r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
+            r.raise_for_status()
+            history = r.json().get("weight_history", [])
+        except requests.RequestException:
+            return go.Figure(), "Backend indisponible.", go.Figure()
+
+        n = len(history)
+        if n == 0 or step_idx is None:
+            return go.Figure(), "Aucune itération effectuée.", go.Figure()
+
+        idx = int(step_idx)
+        fig, info = _build_weight_figure(history, idx)
+        moons_fig = _build_moons_from_snapshot(history[idx])
+        return fig, info, moons_fig
 
     # Clientside callback to toggle val-loss visibility (no server roundtrip)
     app.clientside_callback(
