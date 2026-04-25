@@ -413,6 +413,25 @@ def predict(body: PredictRequest):
         result["loss"] = float(loss_val)
         result["network"] = mlp.to_dict()
 
+        # Snapshot des poids + grille de décision pour l'historique
+        snapshot = mlp._snapshot_weights()
+        X_data, y_data = get_dataset()
+        if X_data is not None and len(X_data) > 0:
+            x_pad, y_pad = 0.3, 0.3
+            xx = np.linspace(float(X_data[:, 0].min()) - x_pad, float(X_data[:, 0].max()) + x_pad, 28)
+            yy = np.linspace(float(X_data[:, 1].min()) - y_pad, float(X_data[:, 1].max()) + y_pad, 28)
+            grid_x, grid_y = np.meshgrid(xx, yy)
+            grid_flat = np.column_stack([grid_x.ravel(), grid_y.ravel()])
+            Z = mlp.forward(grid_flat).reshape(grid_x.shape)
+            snapshot["grid"] = {
+                "xx": xx.tolist(),
+                "yy": yy.tolist(),
+                "Z": Z.tolist(),
+                "X": X_data.tolist(),
+                "y": y_data[:, 0].tolist() if y_data.ndim == 2 else y_data.tolist(),
+            }
+        mlp.weight_history.append(snapshot)
+
         _log_all_weights(mlp, "POST /network/predict — forward + gradients (no weight update)")
 
     return result
@@ -488,6 +507,15 @@ def create_dataset(body: DatasetCreate):
 
     set_dataset(X_train, y_train)
     set_val_dataset(X_val, y_val)
+
+    # Reset weight history so a new dataset starts with a clean slate
+    try:
+        mlp = get_mlp()
+        mlp.weight_history = []
+        mlp.loss_history = []
+    except Exception:
+        pass
+
     return {
         "status": "success",
         "n_samples": len(X_train),
