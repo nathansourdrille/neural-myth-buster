@@ -307,7 +307,7 @@ def build_layout():
                             ),
                             html.Div(
                                 [
-                                    html.Span("2 MOONS", className="result-label"),
+                                    html.Span("2 MOONS", id="dataset-graph-label", className="result-label"),
                                     dcc.Graph(
                                         id="moons-graph",
                                         config={"displayModeBar": False, "staticPlot": True},

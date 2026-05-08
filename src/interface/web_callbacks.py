@@ -1059,13 +1059,16 @@ def register_callbacks(app):
     @app.callback(
         Output("select-loss", "value"),
         Output("moons-card", "style"),
+        Output("dataset-graph-label", "children"),
         Input("select-dataset", "value"),
         prevent_initial_call=False,
     )
     def adapt_ui_to_dataset(dataset_type):
+        labels = {"moons": "2 MOONS", "blobs": "BLOBS", "california": "CALIFORNIA"}
+        label = labels.get(dataset_type, "DATASET")
         if dataset_type == "california":
-            return "MSE", {"display": "none", "padding": "6px 4px"}
-        return "BinaryCrossEntropy", {"padding": "6px 4px"}
+            return "MSE", {"display": "none", "padding": "6px 4px"}, label
+        return "BinaryCrossEntropy", {"padding": "6px 4px"}, label
 
     # ---- Modal historique des poids ----
 
