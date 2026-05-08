@@ -418,8 +418,8 @@ def predict(body: PredictRequest):
         X_data, y_data = get_dataset()
         if X_data is not None and len(X_data) > 0:
             x_pad, y_pad = 0.3, 0.3
-            xx = np.linspace(float(X_data[:, 0].min()) - x_pad, float(X_data[:, 0].max()) + x_pad, 28)
-            yy = np.linspace(float(X_data[:, 1].min()) - y_pad, float(X_data[:, 1].max()) + y_pad, 28)
+            xx = np.linspace(float(X_data[:, 0].min()) - x_pad, float(X_data[:, 0].max()) + x_pad, 50)
+            yy = np.linspace(float(X_data[:, 1].min()) - y_pad, float(X_data[:, 1].max()) + y_pad, 50)
             grid_x, grid_y = np.meshgrid(xx, yy)
             grid_flat = np.column_stack([grid_x.ravel(), grid_y.ravel()])
             Z = mlp.forward(grid_flat).reshape(grid_x.shape)
@@ -465,6 +465,8 @@ def create_dataset(body: DatasetCreate):
         X, y = make_blobs(n_samples=body.n_samples, centers=2, n_features=2,
                           cluster_std=max(0.1, body.noise * 3),
                           random_state=body.random_state)
+        # Normalize to [-1, 1] so display always looks clean
+        X = (X - X.mean(axis=0)) / (X.std(axis=0) + 1e-8)
         print("Generated blobs dataset with shape: ", X.shape, y.shape)
         y = y.reshape(-1, 1).astype(float)
 

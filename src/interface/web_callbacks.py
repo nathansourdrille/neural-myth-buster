@@ -2,12 +2,11 @@
 
 import json
 import os
-import random
 from datetime import datetime
 
 import plotly.graph_objects as go
 import requests
-from dash import ALL, Input, Output, State, callback_context, html
+from dash import ALL, Input, Output, State, callback_context, html, no_update
 
 try:
     from src.interface.web_components import make_loss_badge, make_weight_row
@@ -427,7 +426,6 @@ def _run_forward_pass(state: dict) -> str:
             val_loss = _safe_float(val_res.json().get("val_loss"), None)
             if val_loss is not None:
                 state["val_loss"] = val_loss
-                print(f"[DEBUG][VAL_LOSS]: {val_loss}")
                 val_history = list(state.get("val_loss_history", []))
                 val_history.append(val_loss)
                 state["val_loss_history"] = val_history[-40:]
@@ -478,7 +476,7 @@ def _moons_figure(state: dict) -> go.Figure:
             plot_bgcolor="rgba(10,10,20,0.6)",
             margin=dict(l=0, r=0, t=0, b=0),
             xaxis=dict(visible=False, fixedrange=True),
-            yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+            yaxis=dict(visible=False, fixedrange=True),
             showlegend=False,
         )
         return fig
@@ -487,15 +485,15 @@ def _moons_figure(state: dict) -> go.Figure:
     try:
         x_pad = 0.3
         y_pad = 0.3
-        xx = np.linspace(float(X[:, 0].min()) - x_pad, float(X[:, 0].max()) + x_pad, 28)
-        yy = np.linspace(float(X[:, 1].min()) - y_pad, float(X[:, 1].max()) + y_pad, 28)
+        xx = np.linspace(float(X[:, 0].min()) - x_pad, float(X[:, 0].max()) + x_pad, 50)
+        yy = np.linspace(float(X[:, 1].min()) - y_pad, float(X[:, 1].max()) + y_pad, 50)
         grid_x, grid_y = np.meshgrid(xx, yy)
         grid_flat = np.column_stack([grid_x.ravel(), grid_y.ravel()])
 
         pred_res = requests.post(
             f"{API_URL}/network/predict",
             json={"X": grid_flat.tolist()},
-            timeout=1.0,
+            timeout=REQUEST_TIMEOUT_S,
         )
         pred_res.raise_for_status()
         preds = pred_res.json().get("predictions", []) or []
@@ -509,20 +507,19 @@ def _moons_figure(state: dict) -> go.Figure:
                     x=xx.tolist(),
                     y=yy.tolist(),
                     z=Z.tolist(),
-                    colorscale=[[0, "rgba(52,152,219,0.16)"], [1, "rgba(231,76,60,0.16)"]],
+                    colorscale=[[0, "rgba(52,152,219,0.7)"], [1, "rgba(231,76,60,0.7)"]],
                     showscale=False,
-                    zmin=0,
-                    zmax=1,
                     hoverinfo="skip",
                 )
             )
+            z_mid = float((Z.min() + Z.max()) / 2)
             fig.add_trace(
                 go.Contour(
                     x=xx.tolist(),
                     y=yy.tolist(),
                     z=Z.tolist(),
                     showscale=False,
-                    contours=dict(start=0.5, end=0.5, size=0.1, coloring="none"),
+                    contours=dict(start=z_mid, end=z_mid, size=0.01, coloring="none"),
                     line=dict(color="#f39c12", width=2),
                     hoverinfo="skip",
                 )
@@ -560,7 +557,7 @@ def _moons_figure(state: dict) -> go.Figure:
         plot_bgcolor="rgba(10,10,20,0.6)",
         margin=dict(l=0, r=0, t=0, b=0),
         xaxis=dict(visible=False, fixedrange=True),
-        yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+        yaxis=dict(visible=False, fixedrange=True),
         showlegend=False,
     )
     return fig
@@ -603,13 +600,14 @@ def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
 
         fig.add_trace(go.Heatmap(
             x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
-            colorscale=[[0, "rgba(52,152,219,0.55)"], [1, "rgba(231,76,60,0.55)"]],
-            showscale=False, zmin=0, zmax=1, hoverinfo="skip",
+            colorscale=[[0, "rgba(52,152,219,0.7)"], [1, "rgba(231,76,60,0.7)"]],
+            showscale=False, hoverinfo="skip",
         ))
+        z_mid = float((Z.min() + Z.max()) / 2)
         fig.add_trace(go.Contour(
             x=xx.tolist(), y=yy.tolist(), z=Z.tolist(),
             showscale=False,
-            contours=dict(start=0.5, end=0.5, size=0.1, coloring="none"),
+            contours=dict(start=z_mid, end=z_mid, size=0.01, coloring="none"),
             line=dict(color="#f39c12", width=2),
             hoverinfo="skip",
         ))
@@ -707,15 +705,6 @@ def register_callbacks(app):
         return build_network_figure(state)
 
     @app.callback(
-        Output("moons-graph", "figure"),
-        Input("store-state", "data"),
-        prevent_initial_call=False,
-    )
-    def update_moons(state):
-        """Callback indépendant du graphe 2-moons pour garder l'UI fluide."""
-        return _moons_figure(state or {})
-
-    @app.callback(
         Output("store-state", "data"),
         Output("weights-container", "children"),
         Output("neuron-title", "children"),
@@ -727,6 +716,7 @@ def register_callbacks(app):
         Output("feedback-toast", "className"),
         Output("feedback-toast", "children"),
         Output("select-activation", "value"),
+        Output("moons-graph", "figure"),
         Input("network-graph", "clickData"),
         Input("btn-play", "n_clicks"),
         Input("btn-next-point", "n_clicks"),
@@ -994,6 +984,11 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
+        if isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset"):
+            moons_fig = _moons_figure(state)
+        else:
+            moons_fig = no_update
+
         # Build label display — show only current label
         current_lbl = state.get("label")
         label_display = html.Span(
@@ -1018,6 +1013,7 @@ def register_callbacks(app):
             toast_class,
             state.get("notification", "Prêt"),
             activation,
+            moons_fig,
         )
 
     # ---- Modal historique des poids ----
