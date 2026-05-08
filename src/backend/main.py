@@ -413,8 +413,9 @@ def predict(body: PredictRequest):
         result["loss"] = float(loss_val)
         result["network"] = mlp.to_dict()
 
-        # Snapshot des poids + grille de décision pour l'historique
+        # Snapshot des poids + loss + grille de décision pour l'historique
         snapshot = mlp._snapshot_weights()
+        snapshot["loss"] = float(loss_val)
         X_data, y_data = get_dataset()
         if X_data is not None and len(X_data) > 0:
             x_pad, y_pad = 0.3, 0.3

@@ -637,6 +637,42 @@ def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
     return fig
 
 
+def _build_loss_history_figure(history: list, current_step: int) -> go.Figure:
+    """Courbe de loss sur toutes les itérations, point courant mis en évidence."""
+    losses = [s.get("loss") for s in history]
+    losses_clean = [l if l is not None else 0.0 for l in losses]
+    n = len(losses_clean)
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        y=losses_clean,
+        mode="lines",
+        line=dict(color="#3498db", width=1.5),
+        fill="tozeroy",
+        fillcolor="rgba(52,152,219,0.08)",
+        showlegend=False,
+        hoverinfo="skip",
+    ))
+    if 0 <= current_step < n:
+        fig.add_trace(go.Scatter(
+            x=[current_step],
+            y=[losses_clean[current_step]],
+            mode="markers",
+            marker=dict(color="#f39c12", size=8),
+            showlegend=False,
+            hoverinfo="skip",
+        ))
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(10,10,20,0.6)",
+        margin=dict(l=30, r=10, t=4, b=4),
+        xaxis=dict(visible=True, fixedrange=True, tickfont=dict(size=9, color="#666")),
+        yaxis=dict(visible=True, fixedrange=True, tickfont=dict(size=9, color="#666")),
+        showlegend=False,
+    )
+    return fig
+
+
 def _build_weight_figure(history: list, step_idx: int):
     """Construit les heatmaps des matrices W pour une étape de l'historique."""
     import numpy as np
@@ -692,7 +728,9 @@ def _build_weight_figure(history: list, step_idx: int):
         fig.update_xaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
         fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
 
-    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s)"
+    loss_val = history[step_idx].get("loss")
+    loss_str = f"   ·   loss = {loss_val:.4f}" if loss_val is not None else ""
+    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s){loss_str}"
 
 
 def register_callbacks(app):
@@ -984,7 +1022,7 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
-        if triggered_id is None or (isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset")):
+        if isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset"):
             moons_fig = _moons_figure(state)
         else:
             moons_fig = no_update
@@ -1016,6 +1054,19 @@ def register_callbacks(app):
             moons_fig,
         )
 
+    # ---- Adaptation UI selon le dataset ----
+
+    @app.callback(
+        Output("select-loss", "value"),
+        Output("moons-card", "style"),
+        Input("select-dataset", "value"),
+        prevent_initial_call=False,
+    )
+    def adapt_ui_to_dataset(dataset_type):
+        if dataset_type == "california":
+            return "MSE", {"display": "none", "padding": "6px 4px"}
+        return "BinaryCrossEntropy", {"padding": "6px 4px"}
+
     # ---- Modal historique des poids ----
 
     @app.callback(
@@ -1035,52 +1086,60 @@ def register_callbacks(app):
         Output("weight-modal-step-info", "children"),
         Output("weight-history-graph", "figure"),
         Output("weight-history-moons-graph", "figure"),
+        Output("weight-history-moons-graph", "style"),
         Input("btn-weight-history", "n_clicks"),
+        State("select-dataset", "value"),
         prevent_initial_call=True,
     )
-    def load_weight_history(n_clicks):
+    def load_weight_history(n_clicks, dataset_type):
         """À l'ouverture : configure le slider ET affiche la dernière itération."""
+        is_regression = dataset_type == "california"
+        moons_style = {"display": "none"} if is_regression else {"width": "100%", "height": "260px"}
+
         try:
             r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
             r.raise_for_status()
             history = r.json().get("weight_history", [])
         except requests.RequestException:
-            return 0, {}, 0, "Backend indisponible.", go.Figure(), go.Figure()
+            return 0, {}, 0, "Backend indisponible.", go.Figure(), go.Figure(), moons_style, go.Figure()
 
         n = len(history)
         if n == 0:
-            return 0, {}, 0, "Aucune itération effectuée — lancez ▶ pour commencer.", go.Figure(), go.Figure()
+            return 0, {}, 0, "Aucune itération effectuée — lancez ▶ pour commencer.", go.Figure(), go.Figure(), moons_style, go.Figure()
 
         step = max(1, n // 10)
         marks = {i: str(i + 1) for i in range(0, n, step)}
         marks[n - 1] = str(n)
         fig, info = _build_weight_figure(history, n - 1)
-        moons_fig = _build_moons_from_snapshot(history[n - 1])
-        return n - 1, marks, n - 1, info, fig, moons_fig
+        moons_fig = go.Figure() if is_regression else _build_moons_from_snapshot(history[n - 1])
+        return n - 1, marks, n - 1, info, fig, moons_fig, moons_style
 
     @app.callback(
         Output("weight-history-graph", "figure", allow_duplicate=True),
         Output("weight-modal-step-info", "children", allow_duplicate=True),
         Output("weight-history-moons-graph", "figure", allow_duplicate=True),
         Input("weight-history-slider", "value"),
+        State("select-dataset", "value"),
         prevent_initial_call=True,
     )
-    def update_weight_history_figure(step_idx):
+    def update_weight_history_figure(step_idx, dataset_type):
         """Met à jour la figure quand le slider bouge."""
+        is_regression = dataset_type == "california"
+
         try:
             r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
             r.raise_for_status()
             history = r.json().get("weight_history", [])
         except requests.RequestException:
-            return go.Figure(), "Backend indisponible.", go.Figure()
+            return go.Figure(), "Backend indisponible.", go.Figure(), go.Figure()
 
         n = len(history)
         if n == 0 or step_idx is None:
-            return go.Figure(), "Aucune itération effectuée.", go.Figure()
+            return go.Figure(), "Aucune itération effectuée.", go.Figure(), go.Figure()
 
         idx = int(step_idx)
         fig, info = _build_weight_figure(history, idx)
-        moons_fig = _build_moons_from_snapshot(history[idx])
+        moons_fig = go.Figure() if is_regression else _build_moons_from_snapshot(history[idx])
         return fig, info, moons_fig
 
     # Clientside callback to toggle val-loss visibility (no server roundtrip)

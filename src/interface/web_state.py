@@ -213,12 +213,6 @@ def init_state(mlp=None) -> dict:
             ],
         })
 
-    print(f"[WEIGHTS] init_state — real MLP created with {len(layers)} layers")
-    for i, l in enumerate(layers):
-        print(f"[WEIGHTS]   Layer {i}: {len(l['neurons'])} neurons, activation={l['activation']}")
-        for n in l["neurons"]:
-            print(f"[WEIGHTS]     Neuron {n['id']}: weights={n['weights']}, bias={n['bias']}")
-
     return {
         "label": None,
         "loss": None,

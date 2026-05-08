@@ -324,6 +324,7 @@ def build_layout():
                                         ),
                                     ),
                                 ],
+                                id="moons-card",
                                 className="result-card",
                                 style={"padding": "6px 4px"},
                             ),
