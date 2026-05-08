@@ -984,7 +984,7 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
-        if isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset"):
+        if triggered_id is None or (isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset")):
             moons_fig = _moons_figure(state)
         else:
             moons_fig = no_update
