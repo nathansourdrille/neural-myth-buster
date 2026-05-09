@@ -27,7 +27,7 @@ from src.interface.web_app import app as dash_app
 from src.backend.state_manager import (
     set_mlp, get_mlp, get_dataset, set_dataset,
     get_val_dataset, set_val_dataset,
-    next_sample_index, get_current_epoch, samples_remaining,
+    next_sample_index, samples_remaining,
 )
 
 app = FastAPI(
@@ -182,23 +182,43 @@ class SampleResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _log_all_weights(mlp: MultiLayerPerceptron, context: str = ""):
-    """Print weights per neuron (incoming weights) to mirror the frontend.
+    pass
 
-    :param mlp: MultiLayerPerceptron:
-    :param context: str:  (Default value = "")
-    :param mlp: MultiLayerPerceptron: 
-    :param context: str:  (Default value = "")
 
+def _eval_val_loss(mlp: MultiLayerPerceptron, loss_key: str) -> float | None:
+    """Forward pass on the validation set without corrupting training cache.
+    Returns val_loss as float, or None if no validation data is available.
     """
-    print(f"\n[WEIGHTS] === {context} ===")
-    for i, layer in enumerate(mlp.layers):
-        n_neurons = layer.W.shape[1]
-        print(f"[WEIGHTS]  Layer {i} ({layer.activation.__class__.__name__}): {n_neurons} neuron(s)")
-        for j in range(n_neurons):
-            w_in = layer.W[:, j].tolist()
-            b_val = layer.b[j]
-            print(f"[WEIGHTS]    Neuron {j}: weights={w_in}, bias={b_val}")
-    print(f"[WEIGHTS] === end ===\n")
+    X_val, y_val = get_val_dataset()
+    if X_val is None or len(X_val) == 0:
+        return None
+
+    # Save forward-pass caches so training gradients are preserved
+    saved = []
+    for layer in mlp.layers:
+        cache = {"X": getattr(layer, "X", None), "y": getattr(layer, "y", None)}
+        act = layer.activation
+        if hasattr(act, "out"):
+            cache["act_out"] = act.out
+        if hasattr(act, "mask"):
+            cache["act_mask"] = act.mask
+        saved.append(cache)
+
+    y_val_pred = mlp.forward(X_val)
+    val_loss = LOSS_FUNCTIONS[loss_key]().forward(y_val_pred, y_val)
+
+    for layer, cache in zip(mlp.layers, saved):
+        if cache["X"] is not None:
+            layer.X = cache["X"]
+        if cache["y"] is not None:
+            layer.y = cache["y"]
+        act = layer.activation
+        if "act_out" in cache:
+            act.out = cache["act_out"]
+        if "act_mask" in cache:
+            act.mask = cache["act_mask"]
+
+    return float(val_loss)
 
 
 # ---------------------------------------------------------------------------
@@ -223,8 +243,6 @@ def create_network(body: NetworkCreate):
     :param body: NetworkCreate: 
 
     """
-    # global mlp
-
     if not body.layers:
         raise HTTPException(status_code=400, detail="layers list must not be empty")
 
@@ -356,9 +374,6 @@ def update_single_weight(body: SingleWeightUpdate):
     old_value = float(layer.W[body.weight_index, body.neuron_index])
     layer.W[body.weight_index, body.neuron_index] = body.value
 
-    print(f"[WEIGHTS] PATCH single — layer {body.layer_index}, "
-          f"neuron {body.neuron_index}, weight {body.weight_index}: "
-          f"{old_value:.6f} → {body.value:.6f}")
     _log_all_weights(mlp, "PATCH /network/weights/single")
 
     return {
@@ -413,9 +428,12 @@ def predict(body: PredictRequest):
         result["loss"] = float(loss_val)
         result["network"] = mlp.to_dict()
 
-        # Snapshot des poids + loss + grille de décision pour l'historique
         snapshot = mlp._snapshot_weights()
         snapshot["loss"] = float(loss_val)
+        val = _eval_val_loss(mlp, loss_key)
+        if val is not None:
+            snapshot["val_loss"] = val
+
         X_data, y_data = get_dataset()
         if X_data is not None and len(X_data) > 0:
             x_pad, y_pad = 0.3, 0.3
@@ -444,14 +462,12 @@ def predict(body: PredictRequest):
 
 @app.post("/dataset", tags=["dataset"], response_model=DatasetResponse)
 def create_dataset(body: DatasetCreate):
-    """
-    Generate a 2-D dataset and store it for per-sample training.
+    """Generate a dataset and store it for per-sample training.
 
     Supported dataset_type values:
         - "moons"      — sklearn make_moons (binary classification)
         - "blobs"      — sklearn make_blobs with 2 centres (binary classification)
-        - "california_housing" — sklearn california_housing (regression)
-    Generate a 2-D moons dataset and store it for per-sample training.
+        - "california" — sklearn california_housing (regression)
     """
 
     ds_type = body.dataset_type.lower()
@@ -459,7 +475,6 @@ def create_dataset(body: DatasetCreate):
     if ds_type == "moons":
         X, y = make_moons(n_samples=body.n_samples, noise=body.noise,
                           random_state=body.random_state)
-        print("Generated moons dataset with shape: ", X.shape, y.shape)
         y = y.reshape(-1, 1).astype(float)
 
     elif ds_type == "blobs":
@@ -468,7 +483,6 @@ def create_dataset(body: DatasetCreate):
                           random_state=body.random_state)
         # Normalize to [-1, 1] so display always looks clean
         X = (X - X.mean(axis=0)) / (X.std(axis=0) + 1e-8)
-        print("Generated blobs dataset with shape: ", X.shape, y.shape)
         y = y.reshape(-1, 1).astype(float)
 
     elif ds_type == "california":
@@ -488,7 +502,6 @@ def create_dataset(body: DatasetCreate):
         
         X = X_full[indices]
         y = y_full[indices].reshape(-1, 1)
-        print("Generated california dataset with shape: ", X_full.shape, y_full.shape)
 
 
     else:
@@ -562,59 +575,23 @@ def get_next_sample():
 
 @app.get("/dataset/validation_loss", tags=["dataset"])
 def get_validation_loss(loss: str = "bce"):
-    """Compute the loss on the entire validation set (forward-only, no weight update).
-
-    IMPORTANT: We save and restore each layer's cached forward-pass state
-    (self.X, self.y, and activation caches) so that gradient hints from the
-    training data point are not corrupted.
-    """
+    """Validation loss on the full val split (forward-only, training cache preserved)."""
     mlp = get_mlp()
     if mlp is None:
         raise HTTPException(status_code=404, detail="No network created yet.")
-
-    X_val, y_val = get_val_dataset()
-    if X_val is None or y_val is None:
-        raise HTTPException(status_code=404, detail="No validation set available.")
 
     loss_key = loss.lower()
     if loss_key not in LOSS_FUNCTIONS:
         raise HTTPException(status_code=400, detail=f"Unknown loss '{loss}'.")
 
-    # Save cached forward-pass state from each layer
-    saved = []
-    for layer in mlp.layers:
-        cache = {
-            "X": getattr(layer, "X", None),
-            "y": getattr(layer, "y", None),
-        }
-        # Save activation caches (Sigmoid stores .out, ReLU stores .mask)
-        act = layer.activation
-        if hasattr(act, "out"):
-            cache["act_out"] = act.out
-        if hasattr(act, "mask"):
-            cache["act_mask"] = act.mask
-        saved.append(cache)
+    X_val, y_val = get_val_dataset()
+    if X_val is None or y_val is None:
+        raise HTTPException(status_code=404, detail="No validation set available.")
 
-    # Forward pass on validation set
-    y_pred = mlp.forward(X_val)
-    loss_fn = LOSS_FUNCTIONS[loss_key]()
-    val_loss = loss_fn.forward(y_pred, y_val)
-
-    # Restore cached forward-pass state
-    for layer, cache in zip(mlp.layers, saved):
-        if cache["X"] is not None:
-            layer.X = cache["X"]
-        if cache["y"] is not None:
-            layer.y = cache["y"]
-        act = layer.activation
-        if "act_out" in cache:
-            act.out = cache["act_out"]
-        if "act_mask" in cache:
-            act.mask = cache["act_mask"]
-
+    val_loss = _eval_val_loss(mlp, loss_key)
     return {
         "status": "success",
-        "val_loss": float(val_loss),
+        "val_loss": val_loss,
         "n_val": len(X_val),
     }
 
@@ -648,6 +625,16 @@ def get_loss_history():
         "status": "success",
         "loss_history": mlp.get_loss_history()
     }
+
+@app.post("/network/history/reset", tags=["history"])
+def reset_history():
+    """Clear weight_history and loss_history without recreating the network."""
+    mlp = get_mlp()
+    if mlp is None:
+        raise HTTPException(status_code=404, detail="No network created yet.")
+    mlp.weight_history = []
+    mlp.loss_history = []
+    return {"status": "success"}
 
 # ---------------------------------------------------------------------------
 # Neuron & Layer manipulation
@@ -807,7 +794,6 @@ def update_activation(body: ActivationUpdate):
         raise HTTPException(status_code=400, detail=f"Unknown activation '{body.activation}'. Choose from: {list(ACTIVATIONS.keys())}")
 
     mlp.layers[body.layer_index].activation = ACTIVATIONS[act_key]()
-    print(f"[WEIGHTS] PATCH /network/activation — layer {body.layer_index} → {act_key}")
     return {"status": "success", "network": mlp.to_dict()}
 
 # ---------------------------------------------------------------------------

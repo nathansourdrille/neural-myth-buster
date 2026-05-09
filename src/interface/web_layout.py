@@ -401,7 +401,7 @@ def build_layout():
                                 [
                                     dcc.Slider(
                                         id="weight-history-slider",
-                                        min=0, max=0, step=1, value=0, marks={},
+                                        min=1, max=1, step=1, value=1, marks={},
                                         tooltip={"placement": "bottom", "always_visible": False},
                                     )
                                 ],

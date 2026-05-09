@@ -637,40 +637,6 @@ def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
     return fig
 
 
-def _build_loss_history_figure(history: list, current_step: int) -> go.Figure:
-    """Courbe de loss sur toutes les itérations, point courant mis en évidence."""
-    losses = [s.get("loss") for s in history]
-    losses_clean = [l if l is not None else 0.0 for l in losses]
-    n = len(losses_clean)
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        y=losses_clean,
-        mode="lines",
-        line=dict(color="#3498db", width=1.5),
-        fill="tozeroy",
-        fillcolor="rgba(52,152,219,0.08)",
-        showlegend=False,
-        hoverinfo="skip",
-    ))
-    if 0 <= current_step < n:
-        fig.add_trace(go.Scatter(
-            x=[current_step],
-            y=[losses_clean[current_step]],
-            mode="markers",
-            marker=dict(color="#f39c12", size=8),
-            showlegend=False,
-            hoverinfo="skip",
-        ))
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(10,10,20,0.6)",
-        margin=dict(l=30, r=10, t=4, b=4),
-        xaxis=dict(visible=True, fixedrange=True, tickfont=dict(size=9, color="#666")),
-        yaxis=dict(visible=True, fixedrange=True, tickfont=dict(size=9, color="#666")),
-        showlegend=False,
-    )
-    return fig
 
 
 def _build_weight_figure(history: list, step_idx: int):
@@ -729,8 +695,10 @@ def _build_weight_figure(history: list, step_idx: int):
         fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
 
     loss_val = history[step_idx].get("loss")
+    val_loss_val = history[step_idx].get("val_loss")
     loss_str = f"   ·   loss = {loss_val:.4f}" if loss_val is not None else ""
-    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s){loss_str}"
+    val_loss_str = f"   ·   val_loss = {val_loss_val:.4f}" if val_loss_val is not None else ""
+    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s){loss_str}{val_loss_str}"
 
 
 def register_callbacks(app):
@@ -817,6 +785,23 @@ def register_callbacks(app):
 
         # Gestion génération dataset
         if isinstance(triggered_id, str) and triggered_id == "btn-gen-dataset" and (gen_dataset_clicks or 0) > 0:
+            # Reset état + poids aléatoires avant de générer
+            state["loss"] = None
+            state["norm_loss"] = None
+            state["val_loss"] = None
+            state["label"] = None
+            state["current_X"] = None
+            state["current_y"] = None
+            state["loss_history"] = []
+            state["val_loss_history"] = []
+            try:
+                specs = _build_backend_specs(state, input_dim=2)
+                res = requests.post(f"{API_URL}/network", json={"layers": specs}, timeout=REQUEST_TIMEOUT_S)
+                if res.ok:
+                    _rebuild_state_from_backend(state, res.json().get("network", {}))
+            except requests.RequestException:
+                pass
+
             ds_type = dataset_type or "moons"
             try:
                 ds_res = requests.post(
@@ -826,7 +811,6 @@ def register_callbacks(app):
                 )
                 ds_res.raise_for_status()
                 n = ds_res.json().get("n_samples", 0)
-                # Auto-load the first data point so the label is visible immediately
                 _advance_to_next_point(state)
                 toast_message = f"Dataset {ds_type} généré ({n} points)"
             except requests.RequestException:
@@ -895,9 +879,24 @@ def register_callbacks(app):
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
             state["loss"] = None
             state["norm_loss"] = None
+            state["val_loss"] = None
             state["label"] = None
+            state["current_X"] = None
+            state["current_y"] = None
             state["loss_history"] = []
-            toast_message = "État réinitialisé"
+            state["val_loss_history"] = []
+            try:
+                layers = _get_layers(state)
+                input_dim = len(layers[0]["neurons"][0].get("weights", [1, 1])) if layers and layers[0].get("neurons") else 2
+                specs = _build_backend_specs(state, input_dim=input_dim)
+                res = requests.post(f"{API_URL}/network", json={"layers": specs}, timeout=REQUEST_TIMEOUT_S)
+                if res.ok:
+                    new_network = res.json().get("network", {})
+                    if new_network:
+                        _rebuild_state_from_backend(state, new_network)
+            except requests.RequestException:
+                pass
+            toast_message = "Poids réinitialisés aléatoirement"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-play":
             toast_message = _run_forward_pass(state)
@@ -1088,6 +1087,7 @@ def register_callbacks(app):
         Output("weight-history-slider", "value"),
         Output("weight-modal-step-info", "children"),
         Output("weight-history-graph", "figure"),
+        Output("weight-history-graph", "style"),
         Output("weight-history-moons-graph", "figure"),
         Output("weight-history-moons-graph", "style"),
         Input("btn-weight-history", "n_clicks"),
@@ -1098,27 +1098,30 @@ def register_callbacks(app):
         """À l'ouverture : configure le slider ET affiche la dernière itération."""
         is_regression = dataset_type == "california"
         moons_style = {"display": "none"} if is_regression else {"width": "100%", "height": "260px"}
+        graph_hidden = {"display": "none"}
+        graph_visible = {"width": "100%"}
 
         try:
             r = requests.get(f"{API_URL}/network/history/weights", timeout=REQUEST_TIMEOUT_S)
             r.raise_for_status()
             history = r.json().get("weight_history", [])
         except requests.RequestException:
-            return 0, {}, 0, "Backend indisponible.", go.Figure(), go.Figure(), moons_style, go.Figure()
+            return 0, {}, 0, "Backend indisponible.", go.Figure(), graph_hidden, go.Figure(), {"display": "none"}
 
         n = len(history)
         if n == 0:
-            return 0, {}, 0, "Aucune itération effectuée — lancez ▶ pour commencer.", go.Figure(), go.Figure(), moons_style, go.Figure()
+            return 0, {}, 0, "Pas d'itération lancée — appuyez sur ▶ pour commencer.", go.Figure(), graph_hidden, go.Figure(), {"display": "none"}
 
         step = max(1, n // 10)
-        marks = {i: str(i + 1) for i in range(0, n, step)}
-        marks[n - 1] = str(n)
+        marks = {i + 1: str(i + 1) for i in range(0, n, step)}
+        marks[n] = str(n)
         fig, info = _build_weight_figure(history, n - 1)
         moons_fig = go.Figure() if is_regression else _build_moons_from_snapshot(history[n - 1])
-        return n - 1, marks, n - 1, info, fig, moons_fig, moons_style
+        return n, marks, n, info, fig, graph_visible, moons_fig, moons_style
 
     @app.callback(
         Output("weight-history-graph", "figure", allow_duplicate=True),
+        Output("weight-history-graph", "style", allow_duplicate=True),
         Output("weight-modal-step-info", "children", allow_duplicate=True),
         Output("weight-history-moons-graph", "figure", allow_duplicate=True),
         Input("weight-history-slider", "value"),
@@ -1134,16 +1137,17 @@ def register_callbacks(app):
             r.raise_for_status()
             history = r.json().get("weight_history", [])
         except requests.RequestException:
-            return go.Figure(), "Backend indisponible.", go.Figure(), go.Figure()
+            return go.Figure(), {"display": "none"}, "Backend indisponible.", go.Figure()
 
         n = len(history)
         if n == 0 or step_idx is None:
-            return go.Figure(), "Aucune itération effectuée.", go.Figure(), go.Figure()
+            return go.Figure(), {"display": "none"}, "Aucune itération effectuée.", go.Figure()
 
-        idx = int(step_idx)
+        idx = int(step_idx) - 1  # slider 1-based → index 0-based
+        idx = max(0, min(idx, n - 1))
         fig, info = _build_weight_figure(history, idx)
         moons_fig = go.Figure() if is_regression else _build_moons_from_snapshot(history[idx])
-        return fig, info, moons_fig
+        return fig, {"width": "100%"}, info, moons_fig
 
     # Clientside callback to toggle val-loss visibility (no server roundtrip)
     app.clientside_callback(
