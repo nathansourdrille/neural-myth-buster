@@ -303,7 +303,7 @@ body {
 .feedback-toast {
     position: fixed;
     left: 14px;
-    bottom: 14px;
+    top: 7svh;
     background: rgba(24, 24, 38, 0.95);
     border: 1px solid #3a3a55;
     color: #e0e0ff;
