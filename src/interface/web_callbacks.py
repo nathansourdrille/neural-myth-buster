@@ -984,7 +984,6 @@ def register_callbacks(app):
             weights = neuron.get("weights", [])
             gradient = neuron.get("gradient")  # dict {"dW": [...], "db": float} or None
 
-            # Pass per-weight gradient (dW[i]) to each weight row
             dw_list = gradient.get("dW", []) if isinstance(gradient, dict) else []
             weight_rows = []
             for i, w in enumerate(weights):

@@ -157,6 +157,8 @@ body {
     overflow-y: auto;
     overflow-x: hidden;
     padding-right: 4px;
+    display: flex;
+    flex-direction: column-reverse;
 }
 
 .dash-separator {

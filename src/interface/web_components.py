@@ -4,8 +4,7 @@ from dash import dcc, html
 
 
 def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: bool = False):
-    """Ligne poids : [−] [valeur editable] [+].
-
+    """Ligne poids : X{idx+1} → [−] [valeur editable] [+].
     :param idx: int:
     :param value: float:
     :param gradient: float:  (Default value = None)
@@ -16,16 +15,17 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
     :param show_grad: bool:  (Default value = False)
 
     """
+
     bg = "#1e1e2e"
     border = "#444"
     text_color = "#e0e0e0"
     grad_indicator = None
 
-    if show_grad and gradient is not None:
+    if show_grad and gradient:  # skip None and 0.0 (saturated / no gradient)
         if gradient > 0:
             border = "#3498db"
             text_color = "#80d4ff"
-        elif gradient < 0:
+        else:
             border = "#e74c3c"
             text_color = "#ff8a80"
 
@@ -42,8 +42,20 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
             },
         )
 
+    input_label = html.Span(
+        f"X{idx + 1}",
+        style={
+            "fontSize": "10px",
+            "color": "#666",
+            "fontFamily": "Space Mono",
+            "minWidth": "22px",
+            "textAlign": "right",
+        },
+    )
+
     return html.Div(
         [
+            input_label,
             html.Button("−", id={"type": "btn-minus", "index": idx}, n_clicks=0, className="btn-weight-adj"),
             html.Div(
                 [
