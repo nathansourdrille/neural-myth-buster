@@ -231,10 +231,7 @@ def _edge_style(grad_val, show_grad: bool):
         intensity = min(abs(grad_val), 1.0)
         b = int(180 + 75 * intensity)
         return f"rgb(60, 100, {b})", 1.5 + 2.5 * intensity
-    elif grad_val < 0:
+    else:
         intensity = min(abs(grad_val), 1.0)
         r = int(220 + 35 * intensity)
         return f"rgb({r}, 60, 60)", 1.5 + 2.5 * intensity
-    else:
-        # gradient = 0 : neurone saturé, pas d'indication directionnelle
-        return "#555", 1.0

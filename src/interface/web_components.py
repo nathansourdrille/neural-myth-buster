@@ -21,7 +21,7 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
     text_color = "#e0e0e0"
     grad_indicator = None
 
-    if show_grad and gradient:  # skip None and 0.0 (saturated / no gradient)
+    if show_grad and gradient is not None:
         if gradient > 0:
             border = "#3498db"
             text_color = "#80d4ff"
