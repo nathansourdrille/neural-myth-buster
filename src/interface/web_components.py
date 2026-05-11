@@ -9,8 +9,8 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
     :param value: float:
     :param gradient: float:  (Default value = None)
     :param show_grad: bool:  (Default value = False)
-    :param idx: int: 
-    :param value: float: 
+    :param idx: int:
+    :param value: float:
     :param gradient: float:  (Default value = None)
     :param show_grad: bool:  (Default value = False)
 
@@ -30,11 +30,11 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
             text_color = "#ff8a80"
 
         led_color = "#3498db" if gradient > 0 else "#e74c3c"
-        direction = "→ +" if gradient > 0 else "→ −"
+        direction = "→ −" if gradient > 0 else "→ +"
         grad_indicator = html.Span(
             direction,
             style={
-                "fontSize": "9px",
+                "fontSize": "12px",
                 "color": led_color,
                 "marginLeft": "4px",
                 "fontFamily": "Space Mono",
@@ -100,7 +100,7 @@ def make_loss_badge(norm_loss: float) -> html.Div:
     """Badge loss coloré selon la valeur.
 
     :param norm_loss: float:
-    :param norm_loss: float: 
+    :param norm_loss: float:
 
     """
     if norm_loss is None:

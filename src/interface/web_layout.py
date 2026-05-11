@@ -66,7 +66,7 @@ def build_layout():
                                 },
                             ),
                             html.Button(
-                                "📊 Historique W",
+                                "Historique W",
                                 id="btn-weight-history",
                                 className="btn-mini btn-history",
                                 title="Voir l'historique des matrices de poids",
@@ -387,7 +387,7 @@ def build_layout():
                                 [
                                     html.Div(
                                         [
-                                            html.Span("📊", style={"fontSize": "18px", "marginRight": "10px"}),
+                                            # html.Span("📊", style={"fontSize": "18px", "marginRight": "10px"}),
                                             html.Span("Historique des matrices de poids", style={"fontFamily": "Space Mono", "fontSize": "13px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
                                         ],
                                         style={"display": "flex", "alignItems": "center"},
@@ -405,7 +405,7 @@ def build_layout():
                                         tooltip={"placement": "bottom", "always_visible": False},
                                     )
                                 ],
-                                style={"padding": "0 16px 16px"},
+                                style={"padding": "0 16px 16px", "color" : "#000"},
                             ),
                             dcc.Graph(
                                 id="weight-history-moons-graph",
