@@ -131,27 +131,27 @@ class ActivationUpdate(BaseModel):
 
 # --- Response Models ---
 class NetworkResponse(BaseModel):
-    """ """
+    """Response containing the full state of the neural network."""
     status: str
     network: dict[str, Any]
 
 class LayerUpdateResponse(BaseModel):
-    """ """
+    """Response returned after updating a specific layer's weights/biases."""
     status: str
     updated_layer: dict[str, Any]
 
 class PredictResponse(BaseModel):
-    """ """
+    """Response containing prediction results and optionally the network state if training."""
     status: str
     predictions: list[list[float]]
 
 class WeightHistoryResponse(BaseModel):
-    """ """
+    """Response containing the history of weight changes."""
     status: str
     weight_history: list[Any]
 
 class LossHistoryResponse(BaseModel):
-    """ """
+    """Response containing the history of scalar loss values over time."""
     status: str
     loss_history: list[float]
 
@@ -164,14 +164,14 @@ class DatasetCreate(BaseModel):
     random_state: int | None = None
 
 class DatasetResponse(BaseModel):
-    """ """
+    """Response containing the currently loaded dataset."""
     status: str
     n_samples: int
     X: list[list[float]]
     y: list[list[float]]
 
 class SampleResponse(BaseModel):
-    """ """
+    """Response containing the next sample to train on."""
     status: str
     index: int
     epoch: int
@@ -239,9 +239,7 @@ def create_network(body: NetworkCreate):
         {"layers": [{"n_in": 2, "n_out": 4, "activation": "relu"},
                      {"n_in": 4, "n_out": 1, "activation": "sigmoid"}]}
 
-    :param body: NetworkCreate:
-    :param body: NetworkCreate: 
-
+    :param body: Definition of layers to create the network with.
     """
     if not body.layers:
         raise HTTPException(status_code=400, detail="layers list must not be empty")
@@ -269,7 +267,7 @@ def create_network(body: NetworkCreate):
 
 @app.get("/network/weights", tags=["network"])
 def get_current_weights():
-    """ """
+    """Retrieve the current weights and biases of the network."""
     mlp = get_mlp()
 
     if mlp is None:
@@ -290,9 +288,7 @@ def update_weights(body: WeightUpdate):
         - weights: [[...], ...]  (optional, shape must match)
         - biases: [...]          (optional, shape must match)
 
-    :param body: WeightUpdate:
-    :param body: WeightUpdate: 
-
+    :param body: Contains layer index and the new weights/biases.
     """
     mlp = get_mlp()
 
@@ -342,9 +338,7 @@ def update_single_weight(body: SingleWeightUpdate):
         - weight_index: int  (0-based, row in W)
         - value: float       (new weight value)
 
-    :param body: SingleWeightUpdate:
-    :param body: SingleWeightUpdate: 
-
+    :param body: Request containing the exact weight coordinate and its new value.
     """
     mlp = get_mlp()
 
@@ -543,7 +537,7 @@ def create_dataset(body: DatasetCreate):
 
 @app.get("/dataset", tags=["dataset"], response_model=DatasetResponse)
 def get_dataset_route():
-    """ """
+    """Retrieve the current training dataset."""
     X, y = get_dataset()
     if X is None:
         raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
@@ -557,7 +551,7 @@ def get_dataset_route():
 
 @app.get("/dataset/sample", tags=["dataset"], response_model=SampleResponse)
 def get_next_sample():
-    """ """
+    """Fetch the next individual sample from the dataset for manual training steps."""
     X, y = get_dataset()
     if X is None:
         raise HTTPException(status_code=404, detail="No dataset generated yet. POST /dataset first.")
@@ -643,10 +637,11 @@ def reset_history():
 @app.post("/network/neuron/add", tags=["network"])
 def add_neuron(body: AddNeuronRequest):
     """Add a neuron to the specified layer.
+    
+    This will append a column to the weights matrix, a value to the biases array,
+    and a row to the input of the subsequent layer.
 
-    :param body: AddNeuronRequest:
-    :param body: AddNeuronRequest: 
-
+    :param body: Information specifying which layer to add the neuron to.
     """
     mlp = get_mlp()
     if mlp is None:
@@ -675,10 +670,11 @@ def add_neuron(body: AddNeuronRequest):
 @app.post("/network/neuron/remove", tags=["network"])
 def remove_neuron(body: RemoveNeuronRequest):
     """Remove a neuron from the specified layer.
+    
+    This will delete a column from the weights matrix, a value from the biases array,
+    and a row from the input of the subsequent layer.
 
-    :param body: RemoveNeuronRequest:
-    :param body: RemoveNeuronRequest: 
-
+    :param body: Information specifying which layer and neuron index to remove.
     """
     mlp = get_mlp()
     if mlp is None:
@@ -708,10 +704,11 @@ def remove_neuron(body: RemoveNeuronRequest):
 @app.post("/network/layer/add", tags=["network"])
 def add_layer(body: AddLayerRequest):
     """Insert a new layer after the specified index.
+    
+    Creates a new layer with random weights and the specified activation function.
+    Adjusts the input dimension of the subsequent layer.
 
-    :param body: AddLayerRequest:
-    :param body: AddLayerRequest: 
-
+    :param body: Request specifying the insertion index, number of neurons, and activation.
     """
     mlp = get_mlp()
     if mlp is None:
@@ -744,10 +741,11 @@ def add_layer(body: AddLayerRequest):
 @app.post("/network/layer/remove", tags=["network"])
 def remove_layer(body: RemoveLayerRequest):
     """Remove the layer at the specified index.
+    
+    Deletes the layer and connects the previous layer to the next layer by
+    adjusting the input dimension of the subsequent layer.
 
-    :param body: RemoveLayerRequest:
-    :param body: RemoveLayerRequest: 
-
+    :param body: Specifies the index of the layer to remove.
     """
     mlp = get_mlp()
     if mlp is None:
@@ -778,9 +776,7 @@ def remove_layer(body: RemoveLayerRequest):
 def update_activation(body: ActivationUpdate):
     """Change the activation function of a specific layer.
 
-    :param body: ActivationUpdate:
-    :param body: ActivationUpdate: 
-
+    :param body: The layer index and the name of the new activation function.
     """
     mlp = get_mlp()
     if mlp is None:

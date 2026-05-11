@@ -17,21 +17,19 @@ class Sigmoid:
     """Logistic sigmoid activation: σ(x) = 1 / (1 + e^(-x))."""
 
     def forward(self, y: np.ndarray) -> np.ndarray:
-        """
-
-        :param y: np.ndarray:
-        :param y: np.ndarray: 
-
+        """Compute the forward pass for Sigmoid.
+        
+        :param y: Input tensor.
+        :returns: Activated tensor.
         """
         self.out = 1.0 / (1.0 + np.exp(-y))
         return self.out
 
     def backward(self, dout: np.ndarray) -> np.ndarray:
-        """
-
-        :param dout: np.ndarray:
-        :param dout: np.ndarray: 
-
+        """Compute the backward pass for Sigmoid.
+        
+        :param dout: Gradient of the loss with respect to the output.
+        :returns: Gradient of the loss with respect to the input.
         """
         return dout * self.out * (1.0 - self.out)
 
@@ -40,21 +38,19 @@ class ReLU:
     """Rectified Linear Unit: max(0, x)."""
 
     def forward(self, y: np.ndarray) -> np.ndarray:
-        """
-
-        :param y: np.ndarray:
-        :param y: np.ndarray: 
-
+        """Compute the forward pass for ReLU.
+        
+        :param y: Input tensor.
+        :returns: Activated tensor.
         """
         self.mask = y > 0
         return y * self.mask
 
     def backward(self, dout: np.ndarray) -> np.ndarray:
-        """
-
-        :param dout: np.ndarray:
-        :param dout: np.ndarray: 
-
+        """Compute the backward pass for ReLU.
+        
+        :param dout: Gradient of the loss with respect to the output.
+        :returns: Gradient of the loss with respect to the input.
         """
         return dout * self.mask
 
@@ -84,15 +80,12 @@ class BinaryCrossEntropy:
     """
 
     def forward(self, y_pred: np.ndarray, y_true: np.ndarray, eps: float = 1e-12) -> float:
-        """
+        """Compute the Binary Cross-Entropy loss.
 
-        :param y_pred: np.ndarray:
-        :param y_true: np.ndarray:
-        :param eps: float:  (Default value = 1e-12)
-        :param y_pred: np.ndarray: 
-        :param y_true: np.ndarray: 
-        :param eps: float:  (Default value = 1e-12)
-
+        :param y_pred: Predicted probabilities.
+        :param y_true: Ground truth labels.
+        :param eps: Epsilon value to prevent log(0).
+        :returns: Computed scalar loss.
         """
         self.y_true = y_true
         self.y_pred = np.clip(y_pred, eps, 1.0 - eps)
@@ -100,7 +93,10 @@ class BinaryCrossEntropy:
         return -float(np.mean(loss))
 
     def backward(self) -> np.ndarray:
-        """ """
+        """Compute the gradient of the loss with respect to the predictions.
+        
+        :returns: Gradient of the loss.
+        """
         N = self.y_true.shape[0]
         return (self.y_pred - self.y_true) / (self.y_pred * (1 - self.y_pred)) / N
 
@@ -125,15 +121,12 @@ class DenseLayerVectorized:
     """Fully-connected (dense) layer with a pluggable activation."""
 
     def __init__(self, n_in: int, n_out: int, activation, scale: float | None = None):
-        """
+        """Initialize the DenseLayerVectorized.
 
-        :param n_in: int:
-        :param n_out: int:
-        :param activation: param scale: float | None:  (Default value = None)
-        :param n_in: int: 
-        :param n_out: int: 
-        :param scale: float | None:  (Default value = None)
-
+        :param n_in: Number of input features.
+        :param n_out: Number of output neurons.
+        :param activation: Activation function instance.
+        :param scale: Weight initialization scale.
         """
         if scale is None:
             # Xavier / Glorot init — keeps activations in a healthy range
@@ -143,22 +136,20 @@ class DenseLayerVectorized:
         self.activation = activation
 
     def forward(self, X: np.ndarray) -> np.ndarray:
-        """
+        """Perform the forward pass.
 
-        :param X: np.ndarray:
-        :param X: np.ndarray: 
-
+        :param X: Input data matrix.
+        :returns: Activated outputs.
         """
         self.X = X
         self.y = X @ self.W + self.b
         return self.activation.forward(self.y)
 
     def backward(self, dout: np.ndarray) -> np.ndarray:
-        """
+        """Perform the backward pass.
 
-        :param dout: np.ndarray:
-        :param dout: np.ndarray: 
-
+        :param dout: Upstream gradients.
+        :returns: Gradients to pass to the previous layer.
         """
         dy = self.activation.backward(dout)
         self.dW = self.X.T @ dy
@@ -166,11 +157,9 @@ class DenseLayerVectorized:
         return dy @ self.W.T
 
     def step(self, lr: float) -> None:
-        """
+        """Update weights and biases using the computed gradients.
 
-        :param lr: float:
-        :param lr: float: 
-
+        :param lr: Learning rate.
         """
         self.W -= lr * self.dW
         self.b -= lr * self.db
@@ -204,44 +193,38 @@ class MultiLayerPerceptron:
     """Simple sequential MLP built from a list of DenseLayerVectorized."""
 
     def __init__(self, layers: list[DenseLayerVectorized]):
-        """
+        """Initialize the MultiLayerPerceptron.
 
-        :param layers: list[DenseLayerVectorized]:
-        :param layers: list[DenseLayerVectorized]: 
-
+        :param layers: List of DenseLayerVectorized instances.
         """
         self.layers = layers
         self.loss_history: list[float] = []
         self.weight_history: list[dict] = []
 
     def forward(self, X: np.ndarray) -> np.ndarray:
-        """
+        """Perform a forward pass through all layers.
 
-        :param X: np.ndarray:
-        :param X: np.ndarray: 
-
+        :param X: Input data matrix.
+        :returns: Final predictions.
         """
         for layer in self.layers:
             X = layer.forward(X)
         return X
 
     def backward(self, dLoss: np.ndarray) -> np.ndarray:
-        """
+        """Perform a backward pass through all layers.
 
-        :param dLoss: np.ndarray:
-        :param dLoss: np.ndarray: 
-
+        :param dLoss: Gradients of the loss with respect to the final layer's output.
+        :returns: Gradients of the loss with respect to the network's input.
         """
         for layer in reversed(self.layers):
             dLoss = layer.backward(dLoss)
         return dLoss
 
     def step(self, lr: float) -> None:
-        """
+        """Update weights and biases for all layers.
 
-        :param lr: float:
-        :param lr: float: 
-
+        :param lr: Learning rate.
         """
         for layer in self.layers:
             layer.step(lr)
@@ -255,88 +238,26 @@ class MultiLayerPerceptron:
             ]
         }
 
-    def train_step(
-        self,
-        X: np.ndarray,
-        y_true: np.ndarray,
-        loss_fn,
-        lr: float = 0.01,
-    ) -> float:
-        """Execute one full training iteration:
-            forward → compute loss → backward → update weights.
-        
-        Records the loss value and a snapshot of all weights into
-        ``loss_history`` and ``weight_history`` respectively.
-        
-        Returns the scalar loss for this step.
-
-        :param X: np.ndarray:
-        :param y_true: np.ndarray:
-        :param loss_fn: param lr: float:  (Default value = 0.01)
-        :param X: np.ndarray: 
-        :param y_true: np.ndarray: 
-        :param lr: float:  (Default value = 0.01)
-
-        """
-        y_pred = self.forward(X)
-        loss = loss_fn.forward(y_pred, y_true)
-        dLoss = loss_fn.backward()
-        self.backward(dLoss)
-        self.step(lr)
-
-        self.loss_history.append(loss)
-        self.weight_history.append(self._snapshot_weights())
-
-        return loss
-
-    def train(
-        self,
-        X: np.ndarray,
-        y_true: np.ndarray,
-        loss_fn,
-        lr: float = 0.01,
-        epochs: int = 1,
-    ) -> list[float]:
-        """Train the network for *epochs* iterations.
-        
-        Returns the list of loss values recorded during this call
-        (one per epoch).
-
-        :param X: np.ndarray:
-        :param y_true: np.ndarray:
-        :param loss_fn: param lr: float:  (Default value = 0.01)
-        :param epochs: int:  (Default value = 1)
-        :param X: np.ndarray: 
-        :param y_true: np.ndarray: 
-        :param lr: float:  (Default value = 0.01)
-        :param epochs: int:  (Default value = 1)
-
-        """
-        losses: list[float] = []
-        for _ in range(epochs):
-            loss = self.train_step(X, y_true, loss_fn=loss_fn, lr=lr)
-            losses.append(loss)
-        return losses
-
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        """Run a forward pass and return the output (alias for inference).
-
-        :param X: np.ndarray:
-        :param X: np.ndarray: 
-
-        """
-        return self.forward(X)
 
     def get_loss_history(self) -> list[float]:
-        """ """
+        """Retrieve the recorded loss history.
+
+        :returns: List of recorded scalar loss values.
+        """
         return self.loss_history
 
     def get_weight_history(self) -> list[dict]:
-        """ """
+        """Retrieve the recorded weight history.
+
+        :returns: List of weight snapshots.
+        """
         return self.weight_history
 
     def to_dict(self) -> dict:
-        """ """
+        """Serialize the network state for the API/frontend.
+
+        :returns: Dictionary containing all layers' weights, biases, and gradients.
+        """
         return {"layers": [
                     {
                         "id" : i,
