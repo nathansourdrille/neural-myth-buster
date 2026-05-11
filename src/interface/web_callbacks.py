@@ -511,7 +511,7 @@ def _run_forward_pass(state: dict) -> str:
         state["norm_loss"] = final_loss
         history = list(state.get("loss_history", []))
         history.append(final_loss)
-        state["loss_history"] = history[-40:]
+        state["loss_history"] = history
 
         # Apply received gradients to visual state
         network = pred_data.get("network", {})
@@ -531,7 +531,7 @@ def _run_forward_pass(state: dict) -> str:
                 state["val_loss"] = val_loss
                 val_history = list(state.get("val_loss_history", []))
                 val_history.append(val_loss)
-                state["val_loss_history"] = val_history[-40:]
+                state["val_loss_history"] = val_history
 
         return "Forward pass complete — adjust the weights and rerun the forward pass"
     except requests.RequestException:
@@ -540,7 +540,7 @@ def _run_forward_pass(state: dict) -> str:
         return str(exc)
 
 
-def _moons_figure(state: dict) -> go.Figure:
+def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
     """Graphique 2-moons avec points du dataset backend + frontière de décision si possible."""
     import numpy as np
 
@@ -639,9 +639,9 @@ def _moons_figure(state: dict) -> go.Figure:
             x=X[mask0, 0].tolist(),
             y=X[mask0, 1].tolist(),
             mode="markers",
-            marker=dict(color="#3498db", size=4, opacity=0.78),
+            marker=dict(color="#3498db", size=6 if is_modal else 4, opacity=0.78),
             showlegend=False,
-            hoverinfo="skip",
+            hoverinfo="skip" if not is_modal else "x+y",
         )
     )
     fig.add_trace(
@@ -649,42 +649,86 @@ def _moons_figure(state: dict) -> go.Figure:
             x=X[mask1, 0].tolist(),
             y=X[mask1, 1].tolist(),
             mode="markers",
-            marker=dict(color="#e74c3c", size=4, opacity=0.78),
+            marker=dict(color="#e74c3c", size=6 if is_modal else 4, opacity=0.78),
             showlegend=False,
-            hoverinfo="skip",
+            hoverinfo="skip" if not is_modal else "x+y",
         )
     )
 
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(10,10,20,0.6)",
-        margin=dict(l=0, r=0, t=0, b=0),
-        xaxis=dict(visible=False, fixedrange=True),
-        yaxis=dict(visible=False, fixedrange=True),
-        showlegend=False,
-    )
+    if is_modal:
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(10,10,20,0.9)",
+            margin=dict(l=40, r=40, t=40, b=40),
+            xaxis=dict(visible=True, fixedrange=False, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888")),
+            yaxis=dict(visible=True, fixedrange=False, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888"), scaleanchor="x"),
+            showlegend=False,
+        )
+    else:
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(10,10,20,0.6)",
+            margin=dict(l=0, r=0, t=0, b=0),
+            xaxis=dict(visible=False, fixedrange=True),
+            yaxis=dict(visible=False, fixedrange=True),
+            showlegend=False,
+        )
     return fig
 
 
-def _loss_history_figure(state: dict) -> go.Figure:
-    return go.Figure(
-        data=[
-            go.Scatter(
-                y=state.get("loss_history", []),
-                mode="lines",
-                line=dict(color="#3498db", width=1.5),
-                fill="tozeroy",
-                fillcolor="rgba(52,152,219,0.08)",
-            )
-        ],
-        layout=go.Layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            margin=dict(l=4, r=4, t=4, b=4),
-            xaxis=dict(visible=False, fixedrange=True),
-            yaxis=dict(visible=False, fixedrange=True),
-        ),
+
+def _loss_history_figure(state: dict, full_history: bool = False) -> go.Figure:
+    """Génère le graphique de l'historique de la perte (Loss)."""
+    fig = go.Figure()
+    
+    y_train = state.get("loss_history", [])
+    y_val = state.get("val_loss_history", [])
+    
+    if not full_history:
+        y_train = y_train[-40:]
+        y_val = y_val[-40:]
+
+    fig.add_trace(go.Scatter(
+        y=y_train,
+        name="Train Loss",
+        mode="lines",
+        line=dict(color="#3498db", width=2 if full_history else 1.5),
+        fill="tozeroy" if not full_history else None,
+        fillcolor="rgba(52,152,219,0.08)",
+        hoverinfo="skip",
+    ))
+    
+    if y_val:
+        fig.add_trace(go.Scatter(
+            y=y_val,
+            name="Val Loss",
+            mode="lines",
+            line=dict(color="#2ecc71", width=2 if full_history else 1.5),
+            hoverinfo="skip",
+        ))
+
+    layout_args = dict(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=4, r=4, t=4, b=4),
+        xaxis=dict(visible=False, fixedrange=True),
+        yaxis=dict(visible=False, fixedrange=True),
+        showlegend=False,
+        uirevision=True, # Préserve le zoom lors des mises à jour
     )
+    
+    if full_history:
+        layout_args.update(
+            margin=dict(l=50, r=20, t=40, b=50),
+            xaxis=dict(visible=True, fixedrange=False, title="Iterations", gridcolor="#222", tickfont=dict(color="#888")),
+            yaxis=dict(visible=True, fixedrange=False, title="Loss", gridcolor="#222", tickfont=dict(color="#888")),
+            showlegend=True,
+            legend=dict(font=dict(color="#ccc"), bgcolor="rgba(0,0,0,0)"),
+            plot_bgcolor="rgba(10,10,20,0.4)",
+        )
+        
+    fig.update_layout(**layout_args)
+    return fig
 
 
 def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
@@ -1275,3 +1319,69 @@ def register_callbacks(app):
         Input("btn-toggle-val-loss", "n_clicks"),
         prevent_initial_call=True,
     )
+
+    # ---- Callbacks pour la modale du Dataset ----
+
+    @app.callback(
+        Output("dataset-modal", "className"),
+        Input("moons-card", "n_clicks"),
+        Input("btn-close-dataset-modal", "n_clicks"),
+        State("dataset-modal", "className"),
+        prevent_initial_call=True,
+    )
+    def toggle_dataset_modal(n1, n2, current_class):
+        """Gère l'ouverture et la fermeture de la modale du jeu de données."""
+        ctx = callback_context
+        if not ctx.triggered:
+            return current_class
+        
+        if "hidden" in current_class:
+            return "dataset-modal-overlay"
+        else:
+            return "dataset-modal-overlay hidden"
+
+    @app.callback(
+        Output("modal-dataset-graph", "figure"),
+        Input("dataset-modal", "className"),
+        Input("moons-graph", "figure"),
+        State("store-state", "data"),
+        prevent_initial_call=True,
+    )
+    def sync_modal_graph(modal_class, base_fig, state):
+        """Synchronise le graphique de la modale avec l'état actuel du réseau."""
+        if "hidden" in modal_class:
+            return no_update
+        # On génère une version interactive et agrandie pour la modale
+        return _moons_figure(state, is_modal=True)
+
+    # ---- Callbacks pour la modale de l'Historique Loss ----
+
+    @app.callback(
+        Output("loss-modal", "className"),
+        Input("loss-history-card", "n_clicks"),
+        Input("btn-close-loss-modal", "n_clicks"),
+        State("loss-modal", "className"),
+        prevent_initial_call=True,
+    )
+    def toggle_loss_modal(n1, n2, current_class):
+        """Gère l'ouverture et la fermeture de la modale d'historique de perte."""
+        ctx = callback_context
+        if not ctx.triggered:
+            return current_class
+        
+        if "hidden" in current_class:
+            return "dataset-modal-overlay"
+        else:
+            return "dataset-modal-overlay hidden"
+
+    @app.callback(
+        Output("modal-loss-graph", "figure"),
+        Input("loss-modal", "className"),
+        Input("store-state", "data"),
+        prevent_initial_call=True,
+    )
+    def update_modal_loss_graph(modal_class, state):
+        """Met à jour le graphique complet de l'historique de perte dans la modale."""
+        if "hidden" in modal_class:
+            return no_update
+        return _loss_history_figure(state, full_history=True)

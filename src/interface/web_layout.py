@@ -331,6 +331,7 @@ def build_layout():
                                         ),
                                     ),
                                 ],
+                                id="loss-history-card",
                                 className="result-card",
                             ),
                             # Visualisation du dataset
@@ -453,6 +454,100 @@ def build_layout():
                 ],
                 id="weight-history-modal",
                 className="weight-modal-overlay hidden",
+            ),
+
+            # ---- Modal Visualisation Dataset ----
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            # Header de la modale
+                            html.Div(
+                                [
+                                    html.Div(
+                                        [
+                                            html.Span("Dataset view", style={"fontFamily": "Space Mono", "fontSize": "14px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center"},
+                                    ),
+                                    html.Div(
+                                        [
+                                            html.Button("✕", id="btn-close-dataset-modal", className="btn-modal-close", title="Close"),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center"},
+                                    ),
+                                ],
+                                className="dataset-modal-header",
+                            ),
+                            # Zone du graphique (remplit l'espace restant)
+                            html.Div(
+                                [
+                                    dcc.Graph(
+                                        id="modal-dataset-graph",
+                                        config={
+                                            "displayModeBar": True,
+                                            "scrollZoom": True,
+                                            "modeBarButtonsToRemove": ["select2d", "lasso2d", "zoom2d", "resetScale2d"],
+                                            "displaylogo": False
+                                        },
+                                        style={"height": "100%", "width": "100%"},
+                                    ),
+                                ],
+                                style={"flex": "1", "background": "#0a0a14", "position": "relative"},
+                            ),
+                        ],
+                        className="dataset-modal-box",
+                    ),
+                ],
+                id="dataset-modal",
+                className="dataset-modal-overlay hidden",
+            ),
+
+            # ---- Modal Historique de la Perte (Loss) ----
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            # Header de la modale
+                            html.Div(
+                                [
+                                    html.Div(
+                                        [
+                                            html.Span("Loss Evolution History", style={"fontFamily": "Space Mono", "fontSize": "14px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center"},
+                                    ),
+                                    html.Div(
+                                        [
+                                            html.Button("✕", id="btn-close-loss-modal", className="btn-modal-close", title="Close"),
+                                        ],
+                                        style={"display": "flex", "alignItems": "center"},
+                                    ),
+                                ],
+                                className="dataset-modal-header",
+                            ),
+                            # Zone du graphique
+                            html.Div(
+                                [
+                                    dcc.Graph(
+                                        id="modal-loss-graph",
+                                        config={
+                                            "displayModeBar": True,
+                                            "scrollZoom": False,
+                                            "displaylogo": False,
+                                            "modeBarButtonsToRemove": ["select2d", "lasso2d", "resetScale2d", "zoom2d"]
+                                        },
+                                        style={"height": "100%", "width": "100%"},
+                                    ),
+                                ],
+                                style={"flex": "1", "background": "#0a0a14", "position": "relative"},
+                            ),
+                        ],
+                        className="dataset-modal-box",
+                    ),
+                ],
+                id="loss-modal",
+                className="dataset-modal-overlay hidden",
             ),
         ],
         id="root",

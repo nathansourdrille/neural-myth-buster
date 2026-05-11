@@ -479,6 +479,74 @@ body {
 }
 .btn-history:hover { background: #1e3550 !important; border-color: #5ab4e8 !important; }
 
+/* ---- Modal Visualisation Dataset ---- */
+.dataset-modal-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(6px);
+    transition: opacity 0.3s ease;
+}
+.dataset-modal-overlay.hidden { display: none; }
+
+.dataset-modal-box {
+    background: #0f0f17;
+    border: 1px solid #2a2a42;
+    border-radius: 12px;
+    width: 90vw;
+    height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 25px 70px rgba(0,0,0,0.9);
+}
+
+.dataset-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    background: #12122a;
+    border-bottom: 1px solid #252545;
+}
+
+.dataset-modal-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.btn-zoom {
+    background: #1f1f30;
+    border: 1px solid #3a3a55;
+    color: #d0d0ea;
+    width: 34px; height: 34px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+}
+.btn-zoom:hover { background: #353550; border-color: #5a5a88; color: #fff; }
+.btn-zoom:active { transform: scale(0.92); }
+
+#moons-card, #loss-history-card {
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s, background 0.2s;
+}
+#moons-card:hover, #loss-history-card:hover {
+    border-color: #3498db;
+    background: #1e1e35;
+    transform: translateY(-2px);
+}
+
+
 @media (max-width: 980px) {
     #panel-results {
         width: 230px;
