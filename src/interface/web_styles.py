@@ -1,4 +1,12 @@
-"""Styles CSS inline de l'interface web."""
+"""
+Styles CSS inline de l'interface web NeuralMythBuster.
+
+Ce module contient la définition des styles CSS utilisés par l'application Dash.
+Les styles sont définis sous forme de chaîne de caractères (CSS_TEXT) et injectés 
+dans le layout de l'application via un composant html.Style.
+Il définit l'apparence globale (thème sombre), les polices, les boutons,
+les cartes de résultats et les sections du tableau de bord.
+"""
 
 CSS_TEXT = """
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;700&display=swap');

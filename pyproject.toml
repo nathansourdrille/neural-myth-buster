@@ -1,0 +1,15 @@
+[tool.interrogate]
+ignore-init-method = true
+ignore-init-module = true
+ignore-magic = true
+ignore-semiprivate = true
+ignore-private = true  # Ignore les fonctions comme _now_hms
+ignore-property-decorators = true
+ignore-module = true
+fail-under = 80
+exclude = ["setup.py", "docs", "build", "CodeExterne"]
+# Ignore les classes qui finissent par 'Response' ou 'Request' (modèles Pydantic)
+ignore-regex = ["^.*Response$", "^.*Request$", "^get$", "^set$"]
+verbose = 1
+quiet = false
+color = true
