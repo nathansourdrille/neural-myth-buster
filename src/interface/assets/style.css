@@ -303,21 +303,14 @@ body {
 }
 
 .feedback-toast {
-    position: fixed;
-    left: 14px;
-    top: 7svh;
-    background: rgba(24, 24, 38, 0.95);
-    border: 1px solid #3a3a55;
-    color: #e0e0ff;
-    padding: 8px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    z-index: 999;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
-}
-
-.feedback-toast.hidden {
-    opacity: 0.9;
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    color: #3498db;
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.8;
+    transition: color 0.3s ease;
 }
 
 .dash-field { margin-bottom: 6px; }
@@ -559,4 +552,47 @@ body {
     .dash-section {
         padding: 10px 12px;
     }
+}
+
+/* Visualisation des poids dans l'architecture */
+.weight-visualizer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+    background: rgba(0,0,0,0.15);
+    padding: 8px;
+    border-radius: 6px;
+    flex-wrap: wrap;
+    border: 1px solid rgba(255,255,255,0.05);
+}
+
+.weight-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 32px;
+}
+
+.weight-bar-container {
+    width: 28px;
+    height: 5px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.05);
+}
+
+.weight-bar {
+    height: 100%;
+    transition: width 0.3s ease, background-color 0.3s ease;
+}
+
+.weight-val-label {
+    font-size: 10px;
+    color: #aaa;
+    font-family: 'Space Mono', monospace;
+    font-weight: 500;
 }

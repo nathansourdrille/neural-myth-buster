@@ -76,15 +76,18 @@ def build_network_figure(state: dict) -> go.Figure:
         # Uniquement la couche de sortie
         for neuron_idx, oy in enumerate(output_ys):
             neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
-            g = neuron.get("gradient") if show_grad else None
-            dw_list = g.get("dW", []) if isinstance(g, dict) else []
+            weights = neuron.get("weights", [])
+            g_data = neuron.get("gradient") if show_grad else None
+            dw_list = g_data.get("dW", []) if isinstance(g_data, dict) else []
+            
             for src_idx, iy in enumerate(input_ys):
-                grad_val = dw_list[src_idx] if src_idx < len(dw_list) else None
-                color, width = _edge_style(grad_val, show_grad)
+                w = weights[src_idx] if src_idx < len(weights) else None
+                g = dw_list[src_idx] if src_idx < len(dw_list) else None
+                color, width = _edge_style(w, g, show_grad)
                 traces.append(
                     go.Scatter(
                         x=[x_input, x_output], y=[iy, oy],
-                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        mode="lines", line=dict(color=color, width=width),
                         hoverinfo="skip", showlegend=False,
                     )
                 )
@@ -93,15 +96,18 @@ def build_network_figure(state: dict) -> go.Figure:
         first_ys = layer_positions[0]
         for neuron_idx, y in enumerate(first_ys):
             neuron = hidden_layers[0][neuron_idx] if neuron_idx < len(hidden_layers[0]) else {}
-            g = neuron.get("gradient") if show_grad else None
-            dw_list = g.get("dW", []) if isinstance(g, dict) else []
+            weights = neuron.get("weights", [])
+            g_data = neuron.get("gradient") if show_grad else None
+            dw_list = g_data.get("dW", []) if isinstance(g_data, dict) else []
+            
             for src_idx, iy in enumerate(input_ys):
-                grad_val = dw_list[src_idx] if src_idx < len(dw_list) else None
-                color, width = _edge_style(grad_val, show_grad)
+                w = weights[src_idx] if src_idx < len(weights) else None
+                g = dw_list[src_idx] if src_idx < len(dw_list) else None
+                color, width = _edge_style(w, g, show_grad)
                 traces.append(
                     go.Scatter(
                         x=[x_input, hidden_x[0]], y=[iy, y],
-                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        mode="lines", line=dict(color=color, width=width),
                         hoverinfo="skip", showlegend=False,
                     )
                 )
@@ -112,15 +118,18 @@ def build_network_figure(state: dict) -> go.Figure:
             cur_ys = layer_positions[layer_idx]
             for neuron_idx, y in enumerate(cur_ys):
                 neuron = hidden_layers[layer_idx][neuron_idx] if neuron_idx < len(hidden_layers[layer_idx]) else {}
-                g = neuron.get("gradient") if show_grad else None
-                dw_list = g.get("dW", []) if isinstance(g, dict) else []
+                weights = neuron.get("weights", [])
+                g_data = neuron.get("gradient") if show_grad else None
+                dw_list = g_data.get("dW", []) if isinstance(g_data, dict) else []
+                
                 for src_idx, py in enumerate(prev_ys):
-                    grad_val = dw_list[src_idx] if src_idx < len(dw_list) else None
-                    color, width = _edge_style(grad_val, show_grad)
+                    w = weights[src_idx] if src_idx < len(weights) else None
+                    g = dw_list[src_idx] if src_idx < len(dw_list) else None
+                    color, width = _edge_style(w, g, show_grad)
                     traces.append(
                         go.Scatter(
                             x=[hidden_x[layer_idx - 1], hidden_x[layer_idx]], y=[py, y],
-                            mode="lines", line=dict(color=color, width=width, dash="dot"),
+                            mode="lines", line=dict(color=color, width=width),
                             hoverinfo="skip", showlegend=False,
                         )
                     )
@@ -129,15 +138,18 @@ def build_network_figure(state: dict) -> go.Figure:
         last_hidden_ys = layer_positions[-1]
         for neuron_idx, oy in enumerate(output_ys):
             neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
-            g = neuron.get("gradient") if show_grad else None
-            dw_list = g.get("dW", []) if isinstance(g, dict) else []
+            weights = neuron.get("weights", [])
+            g_data = neuron.get("gradient") if show_grad else None
+            dw_list = g_data.get("dW", []) if isinstance(g_data, dict) else []
+            
             for src_idx, py in enumerate(last_hidden_ys):
-                grad_val = dw_list[src_idx] if src_idx < len(dw_list) else None
-                color, width = _edge_style(grad_val, show_grad)
+                w = weights[src_idx] if src_idx < len(weights) else None
+                g = dw_list[src_idx] if src_idx < len(dw_list) else None
+                color, width = _edge_style(w, g, show_grad)
                 traces.append(
                     go.Scatter(
                         x=[hidden_x[-1], x_output], y=[py, oy],
-                        mode="lines", line=dict(color=color, width=width, dash="dot"),
+                        mode="lines", line=dict(color=color, width=width),
                         hoverinfo="skip", showlegend=False,
                     )
                 )
@@ -232,27 +244,29 @@ def _spread(n: int) -> list:
     return [0.1 + i * (0.8 / (n - 1)) for i in range(n)]
 
 
-def _edge_style(grad_val, show_grad: bool):
+def _edge_style(weight, gradient=None, show_gradient: bool = False):
     """
-    Détermine le style (couleur et épaisseur) d'une arête en fonction du gradient.
-
-    Args:
-        grad_val (float): La valeur du gradient pour cette connexion.
-        show_grad (bool): Indicateur pour afficher ou non le gradient.
-
-    Returns:
-        tuple: (couleur_hex_ou_rgb, epaisseur)
+    Détermine le style d'une arête.
+    - Si show_gradient est OFF : style simple (gris, fin).
+    - Si show_gradient est ON : épaisseur basée sur le POIDS et couleur basée sur le GRADIENT.
     """
-    if not show_grad or grad_val is None:
-        return "#888", 1.2
+    if not show_gradient:
+        return "rgba(100, 100, 100, 0.3)", 0.8
 
-    if grad_val > 0:
-        # Gradient positif : nuances de bleu
-        intensity = min(abs(grad_val), 1.0)
-        b = int(180 + 75 * intensity)
-        return f"rgb(60, 100, {b})", 1.5 + 2.5 * intensity
+    if weight is None:
+        return "#444", 0.8
+
+    # Épaisseur basée sur le poids (structure du réseau)
+    # On utilise une échelle plus large [0.6 à 6.0] et une légère courbe pour accentuer les poids forts
+    w_intensity = min(abs(weight), 1.5) / 1.5
+    width = 0.6 + 5.4 * (w_intensity ** 1.2)
+
+    if gradient is not None:
+        # Couleur basée sur le gradient (direction de l'apprentissage)
+        g_intensity = min(abs(gradient), 1.0)
+        if gradient > 0:
+            return f"rgba(52, 152, 219, {0.4 + 0.6 * g_intensity})", width
+        else:
+            return f"rgba(231, 76, 60, {0.4 + 0.6 * g_intensity})", width
     else:
-        # Gradient négatif : nuances de rouge
-        intensity = min(abs(grad_val), 1.0)
-        r = int(220 + 35 * intensity)
-        return f"rgb({r}, 60, 60)", 1.5 + 2.5 * intensity
+        return "rgba(150, 150, 150, 0.4)", width

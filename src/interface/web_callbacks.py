@@ -467,7 +467,7 @@ def _run_forward_pass(state: dict) -> str:
     """
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
-        return "Aucun réseau. Ajoutez au moins une couche avec des neurones."
+        return "No network found. Please add at least one layer with neurons."
 
     try:
         # Récupération automatique du premier échantillon si aucun n'est chargé
@@ -979,20 +979,20 @@ def register_callbacks(app):
         if isinstance(triggered_id, str) and triggered_id == "btn-add-neuron" and (add_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
             if selected_layer_idx == len(layers) - 1:
-                toast_message = "Impossible : la couche de sortie garde un seul neurone"
+                toast_message = "Error: Output layer must have exactly one neuron"
             elif selected_layer_idx < len(layers):
                 network = _backend_add_neuron(selected_layer_idx)
                 if network:
                     _rebuild_state_from_backend(state, network)
                     layers = _get_layers(state)
                 state["selected_neuron"] = max(0, len(layers[selected_layer_idx].get("neurons", [])) - 1) if selected_layer_idx < len(layers) else 0
-                toast_message = f"Neurone ajouté à la couche {selected_layer_idx}"
+                toast_message = f"Neuron added to Layer {selected_layer_idx + 1}"
 
         # Gestion suppression neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-neuron" and (remove_neuron_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
             if selected_layer_idx == len(layers) - 1:
-                toast_message = "Impossible : la couche de sortie garde un seul neurone"
+                toast_message = "Error: Output layer must have exactly one neuron"
             elif selected_layer_idx < len(layers):
                 neurons = layers[selected_layer_idx].get("neurons", [])
                 if len(neurons) > 1:
@@ -1002,9 +1002,9 @@ def register_callbacks(app):
                         layers = _get_layers(state)
                     if state["selected_neuron"] >= len(layers[selected_layer_idx].get("neurons", [])):
                         state["selected_neuron"] = max(0, len(layers[selected_layer_idx].get("neurons", [])) - 1)
-                    toast_message = f"Neurone supprimé de la couche {selected_layer_idx}"
+                    toast_message = f"Neuron removed from Layer {selected_layer_idx + 1}"
                 else:
-                    toast_message = "Impossible: chaque couche doit avoir au moins 1 neurone"
+                    toast_message = "Error: Each layer must have at least 1 neuron"
 
         # Gestion ajout couche (insère avant la couche de sortie, jamais après)
         if isinstance(triggered_id, str) and triggered_id == "btn-add-layer" and (add_layer_clicks or 0) > 0:
@@ -1017,13 +1017,13 @@ def register_callbacks(app):
                 layers = _get_layers(state)
             state["selected_layer"] = min(insert_idx + 1, len(layers) - 2)
             state["selected_neuron"] = 0
-            toast_message = f"Couche ajoutée (position {insert_idx + 1})"
+            toast_message = f"Layer added at position {insert_idx + 1}"
 
         # Gestion suppression couche (cannot remove the output layer)
         if isinstance(triggered_id, str) and triggered_id == "btn-remove-layer" and (remove_layer_clicks or 0) > 0:
             layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
             if selected_layer_idx == len(layers) - 1:
-                toast_message = "Impossible : la couche de sortie ne peut pas être supprimée"
+                toast_message = "Error: Output layer cannot be removed"
             elif len(layers) > 2:  # keep at least 1 hidden + output
                 network = _backend_remove_layer(selected_layer_idx)
                 if network:
@@ -1031,9 +1031,9 @@ def register_callbacks(app):
                     layers = _get_layers(state)
                 if state["selected_layer"] >= len(layers) - 1:
                     state["selected_layer"] = max(0, len(layers) - 2)
-                toast_message = f"Couche {selected_layer_idx} supprimée"
+                toast_message = f"Layer {selected_layer_idx + 1} removed"
             else:
-                toast_message = "Impossible : il doit rester au moins 1 couche cachée + la sortie"
+                toast_message = "Error: At least 1 hidden layer + output required"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-reset":
             state["loss"] = None
@@ -1055,7 +1055,7 @@ def register_callbacks(app):
                         _rebuild_state_from_backend(state, new_network)
             except requests.RequestException:
                 pass
-            toast_message = "Poids réinitialisés aléatoirement"
+            toast_message = "Weights randomized"
 
         if isinstance(triggered_id, str) and triggered_id == "btn-play":
             toast_message = _run_forward_pass(state)
@@ -1074,14 +1074,14 @@ def register_callbacks(app):
                         state["selected_layer"] = layer_idx
                         state["selected_neuron"] = neuron_idx
                         layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-                        toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
+                        toast_message = f"Layer {selected_layer_idx + 1} · Neuron {selected_neuron_idx + 1} selected"
                     except (TypeError, ValueError):
                         pass
                 elif isinstance(cd, int):
                     state["selected_layer"] = 0
                     state["selected_neuron"] = cd
                     layers, selected_layer_idx, selected_neuron_idx = _normalize_selection(state)
-                    toast_message = f"Couche {selected_layer_idx + 1} · Neurone {selected_neuron_idx + 1} sélectionné"
+                    toast_message = f"Layer {selected_layer_idx + 1} · Neuron {selected_neuron_idx + 1} selected"
 
         if trigger.startswith("{"):
             try:
@@ -1098,11 +1098,11 @@ def register_callbacks(app):
                     if btn_type == "btn-plus" and trigger_prop == "n_clicks":
                         neuron_weights[weight_idx] = round(neuron_weights[weight_idx] + 0.01, 4)
                         _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
-                        toast_message = f"w{weight_idx} augmenté"
+                        toast_message = f"w{weight_idx} increased"
                     elif btn_type == "btn-minus" and trigger_prop == "n_clicks":
                         neuron_weights[weight_idx] = round(neuron_weights[weight_idx] - 0.01, 4)
                         _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
-                        toast_message = f"w{weight_idx} diminué"
+                        toast_message = f"w{weight_idx} decreased"
                     elif btn_type == "weight-input" and trigger_prop == "value":
                         raw_value = None
                         if isinstance(weight_inputs, list) and weight_idx < len(weight_inputs):
@@ -1111,7 +1111,7 @@ def register_callbacks(app):
                             try:
                                 neuron_weights[weight_idx] = round(float(raw_value), 4)
                                 _push_single_weight(state, selected_layer_idx, selected_neuron_idx, weight_idx, neuron_weights[weight_idx])
-                                toast_message = f"w{weight_idx} édité"
+                                toast_message = f"w{weight_idx} updated"
                             except (ValueError, TypeError):
                                 pass
             except (TypeError, ValueError, json.JSONDecodeError):

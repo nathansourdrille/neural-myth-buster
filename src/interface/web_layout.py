@@ -66,8 +66,9 @@ def build_layout():
                         [
                             
                             html.Span("Neural Myth Buster", style={"letterSpacing": "0.12em"}),
+                            html.Div(id="feedback-toast", className="feedback-toast", children="Ready"),
                         ],
-                        style={"display": "flex", "alignItems": "center"},
+                        style={"display": "flex", "flexDirection": "column"},
                     ),
                     html.Div(
                         [
@@ -218,7 +219,7 @@ def build_layout():
                                     # Section Aide / Gradient
                                     html.Div(
                                         [
-                                            html.Div([html.Span("HELP", className="dash-section-label")], className="dash-section-header"),
+                                            html.Div([html.Span("Show gradients", className="dash-section-label")], className="dash-section-header"),
                                             html.Div(
                                                 [
                                                     dcc.Checklist(
@@ -407,8 +408,6 @@ def build_layout():
                 id="content-area",
             ),
 
-            # Toast for notifications
-            html.Div(id="feedback-toast", className="feedback-toast hidden", children="Ready"),
 
             # ---- Modal historique des poids ----
             html.Div(
