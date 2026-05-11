@@ -1,0 +1,22 @@
+FROM python:3.11-slim
+
+# Copy uv from the official image
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+WORKDIR /app
+
+# Copy dependency files
+COPY requirements.txt .
+
+# Install dependencies using uv
+RUN uv pip install --system -r requirements.txt
+
+# Copy source code
+COPY src /app/src
+
+EXPOSE 8050
+
+# The NMB_API_URL should point to the backend container
+ENV NMB_API_URL=http://backend:8000
+
+CMD ["python", "-m", "src.interface.web_app"]

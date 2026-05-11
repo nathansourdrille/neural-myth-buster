@@ -9,7 +9,6 @@ import numpy as np
 from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.wsgi import WSGIMiddleware
 from pydantic import BaseModel
 from sklearn.datasets import make_moons, make_blobs, fetch_california_housing
 
@@ -23,7 +22,6 @@ from src.backend.nn_core import (
     TanH
 )
 
-from src.interface.web_app import app as dash_app
 from src.backend.state_manager import (
     set_mlp, get_mlp, get_dataset, set_dataset,
     get_val_dataset, set_val_dataset,
@@ -798,7 +796,5 @@ def update_activation(body: ActivationUpdate):
 
 @app.get("/api/status")
 def status():
-    """ """
+    """Retrieve API status."""
     return {"status": "online"}
-
-app.mount("/", WSGIMiddleware(dash_app.server))
