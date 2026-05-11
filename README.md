@@ -1,48 +1,47 @@
 # NeuralMythBuster 
 
-**NeuralMythBuster** est un outil pédagogique et interactif permettant d'explorer et de comprendre le fonctionnement interne des perceptrons multicouches (MLP). Grâce à une interface graphique riche et dynamique, les utilisateurs peuvent manipuler les poids, observer les gradients et visualiser la frontière de décision d'un réseau de neurones en temps réel.
+**NeuralMythBuster** is an educational and interactive tool designed to explore and understand the inner workings of Multilayer Perceptrons (MLP). Through a rich and dynamic graphical interface, users can manipulate weights, observe gradients, and visualize the decision boundary of a neural network in real-time.
 
-## Fonctionnalités
+## Features
 
-- **Visualisation Dynamique** : Représentation graphique du réseau (Input → Hidden → Output) avec mise en évidence des neurones sélectionnés.
-- **Manipulation Directe** : Modification des poids et des biais via l'interface, avec mise à jour immédiate de la perte (loss).
-- **Affichage des Gradients** : Coloration des connexions basée sur les gradients pour comprendre comment le réseau "apprend".
-- **Multi-Datasets** : Testez le réseau sur différents jeux de données (Moons, Blobs, California Housing).
-- **Historique des Poids** : Visualisez l'évolution des matrices de poids au fil des itérations.
-- **Interface Bureau & Web** : Disponible en tant qu'application Dash web et application desktop CustomTkinter.
+- **Dynamic Visualization**: Graphical representation of the network (Input → Hidden → Output) with highlighting of selected neurons.
+- **Direct Manipulation**: Modify weights and biases via the interface, with immediate loss updates.
+- **Gradient Display**: Connection coloring based on gradients to understand how the network "learns".
+- **Multi-Datasets**: Test the network on different datasets (Moons, Blobs, California Housing).
+- **Weight History**: Visualize the evolution of weight matrices over iterations.
+- **Desktop & Web Interface**: Available as a Dash web application and a CustomTkinter desktop application.
 
-## Installation et Lancement
+## Installation and Launch
 
-### Lancement avec Docker (Recommandé)
+### Launch with Docker (Recommended)
 
-Le moyen le plus simple de lancer NeuralMythBuster est d'utiliser Docker Compose :
+The easiest way to run NeuralMythBuster is using Docker Compose:
 
 ```bash
 docker-compose up -d --build
 ```
 
-- **Interface Web** : [http://localhost:8050](http://localhost:8050)
-- **API Backend** : [http://localhost:8000](http://localhost:8000)
+- **Web Interface**: [http://localhost:8050](http://localhost:8050)
+- **Backend API**: [http://localhost:8000](http://localhost:8000)
 
-### Guide détaillé
+### Detailed Guide
 
-Pour plus d'informations sur l'utilisation et le lancement (y compris sans Docker), veuillez consulter le fichier : **[INSTRUCTIONS.md](./INSTRUCTIONS.md)**
+For more information on usage and launching (including without Docker), please see the file: **[INSTRUCTIONS.md](./INSTRUCTIONS.md)**
 
-## Structure du Projet
+## Project Structure
 
-- `src/interface/` : Code source de la partie frontend (Dash & CustomTkinter).
-- `src/backend/` : Code source du moteur de calcul (FastAPI & Core NN).
-- `src/nn_core.py` : Implémentation "from scratch" du réseau de neurones.
+- `src/interface/`: Source code for the frontend part (Dash & CustomTkinter).
+- `src/backend/`: Source code for the computation engine (FastAPI & Core NN).
+- `src/nn_core.py`: "From scratch" implementation of the neural network.
 
-## Technologies Utilisées
+## Technologies Used
 
-- **Frontend** : Dash, Plotly, CustomTkinter.
-- **Backend** : FastAPI, Uvicorn.
-- **Calcul** : NumPy.
-- **Containerisation** : Docker, Docker Compose.
+- **Frontend**: Dash, Plotly, CustomTkinter.
+- **Backend**: FastAPI, Uvicorn.
+- **Computation**: NumPy.
+- **Containerization**: Docker, Docker Compose.
 
 ## Documentation
 
-Le projet est entièrement documenté avec des docstrings Python et des commentaires explicatifs pour faciliter la compréhension et la contribution.
-
+The project is fully documented with Python docstrings and explanatory comments to facilitate understanding and contribution.
 

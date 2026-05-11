@@ -1,59 +1,59 @@
-# NeuralMythBuster — Guide de Lancement
+# NeuralMythBuster — Launch Guide
 
-Ce document explique comment lancer et utiliser le projet NeuralMythBuster.
+This document explains how to launch and use the NeuralMythBuster project.
 
-## Prérequis
+## Prerequisites
 
-- **Docker** et **Docker Compose** installés sur votre machine.
+- **Docker** and **Docker Compose** installed on your machine.
 
-## Lancement avec Docker Compose
+## Launching with Docker Compose
 
-Pour lancer l'ensemble de l'application (Backend + Frontend), utilisez la commande suivante à la racine du projet :
+To launch the entire application (Backend + Frontend), use the following command at the root of the project:
 
 ```bash
 docker-compose up -d --build
 ```
 
-### Accès aux interfaces
+### Accessing the Interfaces
 
-Une fois les conteneurs démarrés :
+Once the containers have started:
 
-- **Interface Web (Frontend)** : [http://localhost:8050](http://localhost:8050)
-- **API (Backend)** : [http://localhost:8000](http://localhost:8000)
-- **Documentation API (Swagger)** : [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Web Interface (Frontend)**: [http://localhost:8050](http://localhost:8050)
+- **API (Backend)**: [http://localhost:8000](http://localhost:8000)
+- **API Documentation (Swagger)**: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-## Utilisation de l'interface
+## Using the Interface
 
-1. **Configuration du réseau** : Utilisez le tableau de bord en bas de page pour ajouter/supprimer des couches ou des neurones.
-2. **Réglage des poids** : Sélectionnez un neurone dans le graphe central pour afficher et modifier ses poids dans le panneau de gauche.
-3. **Exécution** : Cliquez sur le bouton **▶ (Forward)** pour lancer un passage sur le point de données actuel. La perte (loss) et les gradients seront mis à jour.
-4. **Dataset** : Changez de dataset ou générez-en un nouveau via les contrôles en bas à droite.
+1. **Network Configuration**: Use the dashboard at the bottom of the page to add/remove layers or neurons.
+2. **Weight Adjustment**: Select a neuron in the central graph to view and modify its weights in the left panel.
+3. **Execution**: Click the **▶ (Forward)** button to run a pass on the current data point. The loss and gradients will be updated.
+4. **Dataset**: Change the dataset or generate a new one via the controls on the bottom right.
 
-## Lancement Local (Développement)
+## Local Launch (Development)
 
-Si vous souhaitez lancer les services sans Docker :
+If you wish to launch the services without Docker:
 
 ### 1. Backend
 ```bash
-# Installation des dépendances
+# Install dependencies
 pip install -r requirements.txt
-# Lancement du serveur
+# Launch the server
 export PYTHONPATH=$PYTHONPATH:.
 python src/backend/main.py
 ```
 
 ### 2. Frontend
 ```bash
-# Lancement de l'application Dash
+# Launch the Dash application
 export PYTHONPATH=$PYTHONPATH:.
 python src/interface/web_app.py
 ```
 
-L'interface sera disponible sur [http://localhost:8050](http://localhost:8050).
+The interface will be available at [http://localhost:8050](http://localhost:8050).
 
-## Arrêt du projet
+## Stopping the Project
 
-Pour arrêter les conteneurs Docker :
+To stop the Docker containers:
 
 ```bash
 docker-compose down
