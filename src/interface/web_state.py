@@ -1,6 +1,10 @@
 """État de l'interface web NeuralMythBuster.
  
-Structure :
+Ce module définit la structure de l'état de l'application Dash (le "state")
+et fournit des outils pour convertir les objets du backend (MLP) en dictionnaires
+compatibles avec l'interface.
+
+Structure de l'état :
   - DEFAULT_STATE   : état vierge, champs vides (pas de réseau encore)
   - MOCK_STATE      : exemple préchargé pour le développement
   - make_mlp_state  : construit un état complet depuis un MultipleLayerPerceptron
@@ -36,7 +40,7 @@ DEFAULT_STATE: dict = {
     "show_gradient": False,
     "auto_run": False,
     "interval_ms": 900,
-    "notification": "Aucun réseau. Configurez votre MLP ci-dessous.",
+    "notification": "No network. Configure your MLP below.",
     # Indicateur : le réseau est-il initialisé ?
     "initialized": False,
     "val_loss": None,
@@ -79,7 +83,7 @@ MOCK_STATE: dict = {
     "loss_fn": DEFAULT_LOSS,
     "auto_run": False,
     "interval_ms": 900,
-    "notification": "Prêt",
+    "notification": "Ready",
     "initialized": True,
 }
  
@@ -89,11 +93,15 @@ MOCK_STATE: dict = {
 # ---------------------------------------------------------------------------
  
 def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
-    """Convertit un objet NeuralLayer en dict compatible avec le state UI.
+    """
+    Convertit un objet NeuralLayer en dictionnaire compatible avec le state UI.
 
-    :param layer_obj: param layer_idx: int:
-    :param layer_idx: int: 
+    Args:
+        layer_obj: L'objet couche du backend (NeuralLayer).
+        layer_idx (int): L'index de la couche.
 
+    Returns:
+        dict: Un dictionnaire représentant la couche pour le frontend.
     """
     activation_name = DEFAULT_ACTIVATION
     if hasattr(layer_obj, "activation") and layer_obj.activation is not None:
@@ -123,15 +131,19 @@ def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
  
  
 def make_mlp_state(mlp) -> dict:
-    """Construit un state UI complet à partir d'un MultipleLayerPerceptron.
+    """
+    Construit un état UI complet à partir d'un MultipleLayerPerceptron.
     
     Le MLP est supposé exposer :
       - mlp.layers  : list[NeuralLayer]
       - mlp.loss_function : objet Loss (optionnel)
       - mlp.loss_history  : list[float] (optionnel)
 
-    :param mlp: 
+    Args:
+        mlp: L'objet MLP du backend.
 
+    Returns:
+        dict: L'état complet prêt pour l'interface Dash.
     """
     layers_dict = []
     layer_list = getattr(mlp, "layers", None) or [getattr(mlp, "hidden", None)]
@@ -156,7 +168,7 @@ def make_mlp_state(mlp) -> dict:
         "loss_fn": loss_fn_name,
         "auto_run": False,
         "interval_ms": 900,
-        "notification": "Réseau chargé — prêt.",
+        "notification": "Network loaded — ready.",
         "initialized": True,
     }
  
@@ -166,27 +178,33 @@ def make_mlp_state(mlp) -> dict:
 # ---------------------------------------------------------------------------
  
 def init_state(mlp=None) -> dict:
-    """Retourne l'état initial.
+    """
+    Retourne l'état initial de l'application.
     
-    - Si un objet MLP est fourni : construit le state depuis le back-end.
-    - Sinon : crée un MLP par défaut directement (pas de HTTP, car le
-      serveur n'est pas encore démarré au moment de l'import Dash).
+    - Si un objet MLP est fourni : construit le state depuis cet objet.
+    - Sinon : tente de récupérer le MLP existant via le state_manager ou en crée un par défaut.
+      Cette approche permet d'avoir un réseau fonctionnel même sans backend externe immédiat.
 
-    :param mlp: Default value = None)
+    Args:
+        mlp: Objet MLP optionnel.
 
+    Returns:
+        dict: L'état initial pour Dash.
     """
     if mlp is not None:
         return make_mlp_state(mlp)
-
+ 
     # Créer le réseau directement en mémoire (même processus que le backend)
+    # Note : ces imports sont faits ici pour éviter les circularités au démarrage.
     from src.backend.nn_core import DenseLayerVectorized, MultiLayerPerceptron, Sigmoid, ReLU
     from src.backend.state_manager import set_mlp, get_mlp
-
-    # Réutiliser le MLP existant s'il y en a déjà un (évite de recréer à chaque appel)
+ 
+    # Réutiliser le MLP existant s'il y en a déjà un
     existing = get_mlp()
     if existing is not None:
         new_mlp = existing
     else:
+        # Configuration par défaut du réseau (2 entrées, couches cachées de 4 et 2, 1 sortie)
         default_layers = [
             DenseLayerVectorized(n_in=2, n_out=4, activation=Sigmoid()),
             DenseLayerVectorized(n_in=4, n_out=2, activation=Sigmoid()),
@@ -194,7 +212,7 @@ def init_state(mlp=None) -> dict:
         ]
         new_mlp = MultiLayerPerceptron(default_layers)
         set_mlp(new_mlp)
-
+ 
     # Construire le state UI depuis l'objet MLP réel
     layers = []
     for i, layer_obj in enumerate(new_mlp.layers):
@@ -212,7 +230,7 @@ def init_state(mlp=None) -> dict:
                 for n in layer_dict["neurons"]
             ],
         })
-
+ 
     return {
         "label": None,
         "loss": None,
@@ -225,6 +243,6 @@ def init_state(mlp=None) -> dict:
         "loss_fn": DEFAULT_LOSS,
         "auto_run": False,
         "interval_ms": 900,
-        "notification": "Poids réels chargés.",
+        "notification": "Real weights loaded.",
         "initialized": True,
     }

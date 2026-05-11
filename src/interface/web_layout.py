@@ -1,4 +1,13 @@
-"""Layout principal Dash NeuralMythBuster."""
+"""
+Layout principal de l'interface Dash NeuralMythBuster.
+
+Ce module définit l'arborescence des composants HTML et Dash qui constituent
+l'interface utilisateur. Il organise la page en plusieurs zones :
+- Header : Titre et informations générales.
+- Main Zone : Contenant le graphe du réseau (Plotly) et le tableau de bord (Dashboard).
+- Results Panel : Affichage des résultats (loss, labels, historique, dataset).
+- Modal : Fenêtre surgissante pour l'historique des poids.
+"""
 
 from dash import dcc, html
 import plotly.graph_objects as go
@@ -13,10 +22,13 @@ except ModuleNotFoundError:
 
 def _initial_selected_neuron_data(initial_state: dict):
     """
+    Extrait les données du neurone sélectionné par défaut au démarrage.
 
-    :param initial_state: dict:
-    :param initial_state: dict:
+    Args:
+        initial_state (dict): L'état initial de l'application.
 
+    Returns:
+        tuple: (index_couche, index_neurone, liste_poids)
     """
     layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
     selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
@@ -28,7 +40,12 @@ def _initial_selected_neuron_data(initial_state: dict):
 
 
 def build_layout():
-    """ """
+    """
+    Construit et retourne le layout complet de l'application Dash.
+
+    Returns:
+        html.Div: Le composant racine de l'interface.
+    """
     initial_state = init_state()
     selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data(initial_state)
 
@@ -39,6 +56,7 @@ def build_layout():
 
     return html.Div(
         [
+            # Stockage de l'état côté client
             dcc.Store(id="store-state", data=initial_state),
 
             # ---- Header ----
@@ -46,7 +64,7 @@ def build_layout():
                 [
                     html.Div(
                         [
-                            html.Span("⬡", style={"fontSize": "20px", "marginRight": "10px", "opacity": "0.7"}),
+                            
                             html.Span("Neural Myth Buster", style={"letterSpacing": "0.12em"}),
                         ],
                         style={"display": "flex", "alignItems": "center"},
@@ -66,10 +84,10 @@ def build_layout():
                                 },
                             ),
                             html.Button(
-                                "Historique W",
+                                "Weight Matrix History",
                                 id="btn-weight-history",
                                 className="btn-mini btn-history",
-                                title="Voir l'historique des matrices de poids",
+                                title="Check Weight Matrix History",
                                 style={"marginLeft": "12px"},
                             ),
                         ],
@@ -85,6 +103,7 @@ def build_layout():
                     # Gauche : graphe réseau + dashboard
                     html.Div(
                         [
+                            # Panneau d'affichage du réseau (Plotly)
                             html.Div(
                                 [
                                     dcc.Loading(
@@ -99,8 +118,10 @@ def build_layout():
                                 ],
                                 id="panel-network",
                             ),
+                            # Tableau de bord (Dashboard) pour l'édition du réseau
                             html.Div(
                                 [
+                                    # Section Neurone : réglage des poids
                                     html.Div(
                                         [
                                             html.Div(
@@ -137,6 +158,7 @@ def build_layout():
                                         id="section-neuron",
                                     ),
                                     html.Div(className="dash-separator"),
+                                    # Section Layer : activation et fonctions de perte
                                     html.Div(
                                         [
                                             html.Div([html.Span("LAYER", className="dash-section-label")], className="dash-section-header"),
@@ -146,7 +168,7 @@ def build_layout():
                                                     dcc.Dropdown(
                                                         id="select-activation",
                                                         options=[
-                                                            {"label": "Sigmoïde", "value": "sigmoid"},
+                                                            {"label": "Sigmoid", "value": "sigmoid"},
                                                             {"label": "ReLU", "value": "relu"},
                                                             {"label": "Tanh", "value": "tanh"},
                                                         ],
@@ -173,17 +195,18 @@ def build_layout():
                                                 ],
                                                 className="dash-field",
                                             ),
+                                            # Architecture modification buttons
                                             html.Div(
                                                 [
-                                                    html.Button("➕ Neurone", id="btn-add-neuron", className="btn-mini", title="Ajouter un neurone"),
-                                                    html.Button("➖ Neurone", id="btn-remove-neuron", className="btn-mini", title="Supprimer le neurone sélectionné"),
+                                                    html.Button("➕ Neuron", id="btn-add-neuron", className="btn-mini", title="Add a neuron"),
+                                                    html.Button("➖ Neuron", id="btn-remove-neuron", className="btn-mini", title="Remove the selected neuron"),
                                                 ],
                                                 style={"display": "flex", "gap": "8px", "marginTop": "12px"},
                                             ),
                                             html.Div(
                                                 [
-                                                    html.Button("➕ Couche", id="btn-add-layer", className="btn-mini", title="Ajouter une couche"),
-                                                    html.Button("➖ Couche", id="btn-remove-layer", className="btn-mini", title="Supprimer la couche sélectionnée"),
+                                                    html.Button("➕ Layer", id="btn-add-layer", className="btn-mini", title="Add a layer"),
+                                                    html.Button("➖ Layer", id="btn-remove-layer", className="btn-mini", title="Remove the selected layer"),
                                                 ],
                                                 style={"display": "flex", "gap": "8px", "marginTop": "8px"},
                                             ),
@@ -192,9 +215,10 @@ def build_layout():
                                         id="section-layer",
                                     ),
                                     html.Div(className="dash-separator"),
+                                    # Section Aide / Gradient
                                     html.Div(
                                         [
-                                            html.Div([html.Span("AIDE", className="dash-section-label")], className="dash-section-header"),
+                                            html.Div([html.Span("HELP", className="dash-section-label")], className="dash-section-header"),
                                             html.Div(
                                                 [
                                                     dcc.Checklist(
@@ -236,6 +260,7 @@ def build_layout():
                     # Droite : panel résultats (pleine hauteur)
                     html.Div(
                         [
+                            # Carte Label
                             html.Div(
                                 [
                                     html.Span("LABEL", className="result-label"),
@@ -243,6 +268,7 @@ def build_layout():
                                 ],
                                 className="result-card",
                             ),
+                            # Carte Loss
                             html.Div(
                                 [
                                     html.Span("LOSS", className="result-label"),
@@ -254,6 +280,7 @@ def build_layout():
                                 ],
                                 className="result-card",
                             ),
+                            # Carte Validation Loss
                             html.Div(
                                 [
                                     html.Div(
@@ -263,7 +290,7 @@ def build_layout():
                                                 "👁",
                                                 id="btn-toggle-val-loss",
                                                 className="btn-toggle-val",
-                                                title="Hide / Show validation loss",
+                                                title="Show / Hide validation loss",
                                                 n_clicks=0,
                                             ),
                                         ],
@@ -278,9 +305,10 @@ def build_layout():
                                 id="val-loss-container",
                                 className="result-card",
                             ),
+                            # Graphique de l'historique de la perte
                             html.Div(
                                 [
-                                    html.Span("HISTORIQUE", className="result-label"),
+                                    html.Span("LOSS HISTORY", className="result-label"),
                                     dcc.Graph(
                                         id="loss-history-graph",
                                         config={"displayModeBar": False, "staticPlot": True},
@@ -305,6 +333,7 @@ def build_layout():
                                 ],
                                 className="result-card",
                             ),
+                            # Visualisation du dataset
                             html.Div(
                                 [
                                     html.Span("2 MOONS", id="dataset-graph-label", className="result-label"),
@@ -328,6 +357,7 @@ def build_layout():
                                 className="result-card",
                                 style={"padding": "6px 4px"},
                             ),
+                            # Contrôles d'exécution (Forward, Reset, Dataset)
                             html.Div(
                                 [
                                     html.Button(
@@ -340,7 +370,7 @@ def build_layout():
                                         "Forward",
                                         style={"fontSize": "11px", "color": "#888", "marginTop": "4px", "fontFamily": "DM Sans"},
                                     ),
-                                    html.Button("Next Point ⏭", id="btn-next-point", className="btn-mini", title="Passer au point suivant"),
+                                    html.Button("Next Point ", id="btn-next-point", className="btn-mini", title="Passer au point suivant"),
                                     html.Button("Reset", id="btn-reset", className="btn-mini"),
                                     html.Div(
                                         [
@@ -376,7 +406,8 @@ def build_layout():
                 id="content-area",
             ),
 
-            html.Div(id="feedback-toast", className="feedback-toast hidden", children="Prêt"),
+            # Toast for notifications
+            html.Div(id="feedback-toast", className="feedback-toast hidden", children="Ready"),
 
             # ---- Modal historique des poids ----
             html.Div(
@@ -387,16 +418,15 @@ def build_layout():
                                 [
                                     html.Div(
                                         [
-                                            # html.Span("📊", style={"fontSize": "18px", "marginRight": "10px"}),
-                                            html.Span("Historique des matrices de poids", style={"fontFamily": "Space Mono", "fontSize": "13px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
+                                            html.Span("Weight Matrix History", style={"fontFamily": "Space Mono", "fontSize": "13px", "fontWeight": "700", "color": "#c8c8e8", "letterSpacing": "0.08em"}),
                                         ],
                                         style={"display": "flex", "alignItems": "center"},
                                     ),
-                                    html.Button("✕", id="btn-close-weight-modal", className="btn-modal-close", title="Fermer"),
+                                    html.Button("✕", id="btn-close-weight-modal", className="btn-modal-close", title="Close"),
                                 ],
                                 className="weight-modal-header",
                             ),
-                            html.Div(id="weight-modal-step-info", className="weight-modal-step-info", children="Aucune itération effectuée."),
+                            html.Div(id="weight-modal-step-info", className="weight-modal-step-info", children="No iterations performed yet."),
                             html.Div(
                                 [
                                     dcc.Slider(

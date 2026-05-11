@@ -1,25 +1,37 @@
-"""Dessin du réseau NeuralMythBuster avec Plotly."""
+"""
+Dessin du réseau de neurones (MLP) avec Plotly.
+
+Ce module contient la logique pour générer une figure Plotly représentant
+le perceptron multicouche. Il gère le placement des neurones (entrées, cachés, sorties)
+et le tracé des connexions (arêtes), avec une coloration dynamique basée sur les gradients.
+"""
 
 import plotly.graph_objects as go
 
 
 def build_network_figure(state: dict) -> go.Figure:
-    """Dessine le graphe MLP : Input → Hidden → Output.
-    Les arêtes sont colorées selon le gradient si show_gradient=True.
+    """
+    Construit la figure Plotly représentant le MLP.
 
-    :param state: dict:
-    :param state: dict: 
+    L'architecture est déduite de l'état (state) fourni. Les neurones sont disposés
+    en colonnes (Input → Hidden → Output). Les arêtes entre les neurones sont tracées
+    et peuvent être colorées selon les gradients si `show_gradient` est activé dans l'état.
 
+    Args:
+        state (dict): L'état actuel de l'application contenant les données du réseau.
+
+    Returns:
+        go.Figure: Une instance de figure Plotly prête à être affichée.
     """
     layers = state.get("layers") or [{"neurons": state.get("neurons", [])}]
     hidden_layers = [layer.get("neurons", []) for layer in layers]
     n_layers = len(hidden_layers)
 
-    # The last layer is the decision/output layer — drawn as the Output node
-    n_hidden = max(0, n_layers - 1)  # layers drawn as regular hidden circles
-    output_layer_idx = n_layers - 1  # index in state for the output layer
+    # La dernière couche est considérée comme la couche de sortie.
+    n_hidden = max(0, n_layers - 1)
+    output_layer_idx = n_layers - 1
 
-    # Determine number of inputs from first layer's weight count
+    # Détermine le nombre d'entrées à partir des poids du premier neurone de la première couche.
     n_inputs = 1
     if n_layers > 0 and hidden_layers[0]:
         n_inputs = max(1, len(hidden_layers[0][0].get("weights", [1])))
@@ -28,6 +40,7 @@ def build_network_figure(state: dict) -> go.Figure:
     selected_neuron = state.get("selected_neuron", 0)
     show_grad = state.get("show_gradient", False)
 
+    # Positions horizontales des colonnes
     x_input = 0.08
     x_output = 0.92
     if n_hidden > 0:
@@ -37,22 +50,20 @@ def build_network_figure(state: dict) -> go.Figure:
 
     traces = []
 
-    # Input node positions
+    # Calcul des positions verticales pour chaque type de couche
     input_ys = _spread(n_inputs)
 
-    # Hidden layer positions (layers 0 .. n_hidden-1)
     layer_positions = []
     for layer_idx in range(n_hidden):
         ys = _spread(max(1, len(hidden_layers[layer_idx])))
         layer_positions.append(ys)
 
-    # Output layer neuron positions (last layer, drawn at x_output)
     output_layer = hidden_layers[output_layer_idx] if n_layers > 0 else []
     output_ys = _spread(max(1, len(output_layer)))
 
-    # --- Edges ---
+    # --- Tracé des arêtes (connexions) ---
     if n_layers == 0:
-        # No layers at all — just input→output line
+        # Aucun réseau configuré : ligne pointillée par défaut
         for iy in input_ys:
             traces.append(
                 go.Scatter(
@@ -62,7 +73,7 @@ def build_network_figure(state: dict) -> go.Figure:
                 )
             )
     elif n_hidden == 0:
-        # Only the output layer — input→output edges with gradient style
+        # Uniquement la couche de sortie
         for neuron_idx, oy in enumerate(output_ys):
             neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
             g = neuron.get("gradient") if show_grad else None
@@ -78,7 +89,7 @@ def build_network_figure(state: dict) -> go.Figure:
                     )
                 )
     else:
-        # Input → first hidden layer
+        # Entrées → Première couche cachée
         first_ys = layer_positions[0]
         for neuron_idx, y in enumerate(first_ys):
             neuron = hidden_layers[0][neuron_idx] if neuron_idx < len(hidden_layers[0]) else {}
@@ -95,7 +106,7 @@ def build_network_figure(state: dict) -> go.Figure:
                     )
                 )
 
-        # Hidden-to-hidden edges
+        # Couche cachée → Couche cachée suivante
         for layer_idx in range(1, n_hidden):
             prev_ys = layer_positions[layer_idx - 1]
             cur_ys = layer_positions[layer_idx]
@@ -114,7 +125,7 @@ def build_network_figure(state: dict) -> go.Figure:
                         )
                     )
 
-        # Last hidden → Output layer edges
+        # Dernière couche cachée → Couche de sortie
         last_hidden_ys = layer_positions[-1]
         for neuron_idx, oy in enumerate(output_ys):
             neuron = output_layer[neuron_idx] if neuron_idx < len(output_layer) else {}
@@ -131,7 +142,7 @@ def build_network_figure(state: dict) -> go.Figure:
                     )
                 )
 
-    # --- Hidden layer neuron circles (layers 0 .. n_hidden-1) ---
+    # --- Cercles représentants les neurones des couches cachées ---
     for layer_idx in range(n_hidden):
         neurons = hidden_layers[layer_idx]
         ys = layer_positions[layer_idx]
@@ -155,7 +166,7 @@ def build_network_figure(state: dict) -> go.Figure:
                 )
             )
 
-    # --- Input nodes ---
+    # --- Noeuds d'entrée ---
     for i, iy in enumerate(input_ys):
         label = f"X{i+1}" if n_inputs > 1 else "INPUT<br>(X)"
         traces.append(
@@ -170,7 +181,7 @@ def build_network_figure(state: dict) -> go.Figure:
             )
         )
 
-    # --- Output node(s) — the actual last layer (decision layer), clickable ---
+    # --- Noeuds de sortie (cliquables) ---
     for neuron_idx, oy in enumerate(output_ys):
         sel = output_layer_idx == selected_layer and neuron_idx == selected_neuron
         label = f"Output\n(Y{neuron_idx+1})" if len(output_ys) > 1 else "Output\n(Y)"
@@ -192,6 +203,7 @@ def build_network_figure(state: dict) -> go.Figure:
             )
         )
 
+    # Configuration du layout de la figure Plotly
     layout = go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
@@ -206,11 +218,14 @@ def build_network_figure(state: dict) -> go.Figure:
 
 
 def _spread(n: int) -> list:
-    """Répartit n neurones verticalement entre 0.1 et 0.9.
+    """
+    Répartit n points verticalement entre 0.1 et 0.9.
 
-    :param n: int:
-    :param n: int: 
+    Args:
+        n (int): Nombre de points (neurones) à répartir.
 
+    Returns:
+        list: Liste des coordonnées y.
     """
     if n == 1:
         return [0.5]
@@ -218,20 +233,26 @@ def _spread(n: int) -> list:
 
 
 def _edge_style(grad_val, show_grad: bool):
-    """Retourne (color, width) pour une arête selon son gradient.
+    """
+    Détermine le style (couleur et épaisseur) d'une arête en fonction du gradient.
 
-    :param grad_val: param show_grad: bool:
-    :param show_grad: bool: 
+    Args:
+        grad_val (float): La valeur du gradient pour cette connexion.
+        show_grad (bool): Indicateur pour afficher ou non le gradient.
 
+    Returns:
+        tuple: (couleur_hex_ou_rgb, epaisseur)
     """
     if not show_grad or grad_val is None:
         return "#888", 1.2
 
     if grad_val > 0:
+        # Gradient positif : nuances de bleu
         intensity = min(abs(grad_val), 1.0)
         b = int(180 + 75 * intensity)
         return f"rgb(60, 100, {b})", 1.5 + 2.5 * intensity
     else:
+        # Gradient négatif : nuances de rouge
         intensity = min(abs(grad_val), 1.0)
         r = int(220 + 35 * intensity)
         return f"rgb({r}, 60, 60)", 1.5 + 2.5 * intensity

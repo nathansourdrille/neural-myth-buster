@@ -1,4 +1,12 @@
-"""Callbacks Dash de NeuralMythBuster."""
+"""
+Callbacks Dash de NeuralMythBuster.
+
+Ce module contient toute la logique interactive de l'interface web.
+Il gère :
+- La communication avec le backend FastAPI (synchronisation, prédictions, modifications).
+- Les interactions utilisateur (clics sur le graphe, boutons, sliders).
+- La mise à jour de l'état (state) de l'application et des composants visuels.
+"""
 
 import json
 import os
@@ -21,7 +29,16 @@ REQUEST_TIMEOUT_S = 2.5
 
 
 def _push_single_weight(state: dict, layer_idx: int, neuron_idx: int, weight_idx: int, value: float):
-    """Send a single weight change to the backend."""
+    """
+    Envoie une modification ponctuelle d'un poids au backend.
+
+    Args:
+        state (dict): L'état actuel de l'application.
+        layer_idx (int): Index de la couche concernée.
+        neuron_idx (int): Index du neurone concerné.
+        weight_idx (int): Index du poids concerné.
+        value (float): La nouvelle valeur du poids.
+    """
     try:
         requests.patch(
             f"{API_URL}/network/weights/single",
@@ -34,11 +51,19 @@ def _push_single_weight(state: dict, layer_idx: int, neuron_idx: int, weight_idx
             timeout=REQUEST_TIMEOUT_S,
         )
     except requests.RequestException:
-        pass  # Backend may not be running
+        pass  # Le backend n'est peut-être pas démarré
 
 
 def _backend_add_neuron(layer_idx: int):
-    """Tell the backend to add a neuron. Returns network dict or None."""
+    """
+    Demande au backend d'ajouter un neurone à une couche spécifique.
+
+    Args:
+        layer_idx (int): Index de la couche à laquelle ajouter un neurone.
+
+    Returns:
+        dict | None: Le dictionnaire représentant le réseau mis à jour, ou None en cas d'erreur.
+    """
     try:
         r = requests.post(
             f"{API_URL}/network/neuron/add",
@@ -52,7 +77,16 @@ def _backend_add_neuron(layer_idx: int):
 
 
 def _backend_remove_neuron(layer_idx: int, neuron_idx: int):
-    """Tell the backend to remove a neuron. Returns network dict or None."""
+    """
+    Demande au backend de supprimer un neurone spécifique.
+
+    Args:
+        layer_idx (int): Index de la couche concernée.
+        neuron_idx (int): Index du neurone à supprimer.
+
+    Returns:
+        dict | None: Le dictionnaire représentant le réseau mis à jour, ou None en cas d'erreur.
+    """
     try:
         r = requests.post(
             f"{API_URL}/network/neuron/remove",
@@ -66,7 +100,17 @@ def _backend_remove_neuron(layer_idx: int, neuron_idx: int):
 
 
 def _backend_add_layer(after_layer_idx: int, n_neurons: int = 2, activation: str = "sigmoid"):
-    """Tell the backend to insert a new layer. Returns network dict or None."""
+    """
+    Demande au backend d'insérer une nouvelle couche après une couche donnée.
+
+    Args:
+        after_layer_idx (int): Index après lequel insérer la couche.
+        n_neurons (int): Nombre de neurones dans la nouvelle couche.
+        activation (str): Fonction d'activation de la nouvelle couche.
+
+    Returns:
+        dict | None: Le dictionnaire représentant le réseau mis à jour, ou None en cas d'erreur.
+    """
     try:
         r = requests.post(
             f"{API_URL}/network/layer/add",
@@ -84,7 +128,15 @@ def _backend_add_layer(after_layer_idx: int, n_neurons: int = 2, activation: str
 
 
 def _backend_remove_layer(layer_idx: int):
-    """Tell the backend to remove a layer. Returns network dict or None."""
+    """
+    Demande au backend de supprimer une couche spécifique.
+
+    Args:
+        layer_idx (int): Index de la couche à supprimer.
+
+    Returns:
+        dict | None: Le dictionnaire représentant le réseau mis à jour, ou None en cas d'erreur.
+    """
     try:
         r = requests.post(
             f"{API_URL}/network/layer/remove",
@@ -98,7 +150,13 @@ def _backend_remove_layer(layer_idx: int):
 
 
 def _backend_update_activation(layer_idx: int, activation: str):
-    """Tell the backend to change a layer's activation function."""
+    """
+    Envoie une modification de la fonction d'activation d'une couche au backend.
+
+    Args:
+        layer_idx (int): Index de la couche concernée.
+        activation (str): Le nom de la nouvelle fonction d'activation.
+    """
     try:
         requests.patch(
             f"{API_URL}/network/activation",
@@ -128,6 +186,16 @@ def _get_layers(state: dict):
 
 
 def _normalize_selection(state: dict):
+    """
+    Normalise la sélection de la couche et du neurone dans l'état.
+    S'assure que les indices sélectionnés sont valides par rapport à l'architecture actuelle.
+
+    Args:
+        state (dict): L'état de l'application.
+
+    Returns:
+        tuple: (liste_couches, index_couche_normalisé, index_neurone_normalisé)
+    """
     layers = _get_layers(state)
     if not layers:
         state["selected_layer"] = 0
@@ -162,6 +230,16 @@ def _backend_activation(activation: str) -> str:
 
 
 def _build_backend_specs(state: dict, input_dim: int | None = None) -> list[dict]:
+    """
+    Construit les spécifications de l'architecture du réseau pour le backend.
+
+    Args:
+        state (dict): L'état de l'application.
+        input_dim (int, optional): Dimension d'entrée (X). Defaults to None.
+
+    Returns:
+        list[dict]: Liste de dictionnaires définissant n_in, n_out et l'activation pour chaque couche.
+    """
     layers = _get_layers(state)
     specs = []
     prev_out = None
@@ -194,6 +272,14 @@ def _build_backend_specs(state: dict, input_dim: int | None = None) -> list[dict
 
 
 def _sync_backend_from_state(state: dict, input_dim: int | None = None):
+    """
+    Synchronise l'entièreté du réseau backend avec l'état actuel du frontend.
+    Utile lors de l'initialisation ou de changements structurels majeurs.
+
+    Args:
+        state (dict): L'état de l'application.
+        input_dim (int, optional): Dimension d'entrée forcée. Defaults to None.
+    """
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
         raise ValueError("Aucune couche/neurone à synchroniser.")
@@ -263,8 +349,13 @@ def _apply_backend_weights_snapshot(state: dict, snapshot: dict):
 
 
 def _apply_backend_network(state: dict, network: dict):
-    """Apply a full network dict (from to_dict()) to the frontend state,
-    including weights and gradients."""
+    """
+    Applique les données d'un réseau complet (poids, biais, gradients) à l'état frontend.
+
+    Args:
+        state (dict): L'état de l'application à mettre à jour.
+        network (dict): Le dictionnaire réseau provenant du backend.
+    """
     backend_layers = network.get("layers", [])
     layers = _get_layers(state)
 
@@ -323,14 +414,20 @@ def _ensure_dataset_exists() -> str | None:
                 timeout=REQUEST_TIMEOUT_S,
             ).raise_for_status()
     except requests.RequestException:
-        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+        return "Backend unavailable. Start the FastAPI server and try again."
     return None
 
 
 def _advance_to_next_point(state: dict) -> str:
-    """Fetch the next data-point from the shuffled queue and store it in state.
+    """
+    Récupère le point de données suivant du dataset (mélangé) et le stocke dans l'état.
+    Réinitialise également les gradients affichés.
 
-    Clears any existing gradients so the user starts fresh.
+    Args:
+        state (dict): L'état de l'application.
+
+    Returns:
+        str: Message de statut.
     """
     err = _ensure_dataset_exists()
     if err:
@@ -345,40 +442,45 @@ def _advance_to_next_point(state: dict) -> str:
         state["current_y"] = sample["y"]       # list[float], e.g. [0.0] or [1.0]
         state["label"] = int(_safe_float(sample["y"][0], 0.0))
 
-        # Clear gradients on every neuron so the display resets
+        # Réinitialisation des gradients sur chaque neurone pour un nouvel affichage
         for layer in _get_layers(state):
             for neuron in layer.get("neurons", []):
                 neuron["gradient"] = None
 
         epoch = sample.get("epoch", "?")
         remaining = sample.get("remaining", "?")
-        return f"Point suivant chargé (epoch {epoch}, {remaining} restants)"
+        return f"Next point loaded (epoch {epoch}, {remaining} remaining)"
     except requests.RequestException:
-        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+        return "Backend unavailable. Start the FastAPI server and try again."
 
 
 def _run_forward_pass(state: dict) -> str:
-    """Run a **forward-only** pass on the current data-point.
+    """
+    Exécute une passe avant (forward pass) sur le point de données actuel.
+    Calcule la perte et les gradients, mais ne met PAS à jour les poids.
 
-    Computes loss and gradient hints but does NOT update weights.
-    If no data-point has been loaded yet, fetches the first one.
+    Args:
+        state (dict): L'état de l'application.
+
+    Returns:
+        str: Message de statut.
     """
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
         return "Aucun réseau. Ajoutez au moins une couche avec des neurones."
 
     try:
-        # Auto-fetch first sample if none loaded yet
+        # Récupération automatique du premier échantillon si aucun n'est chargé
         if state.get("current_X") is None:
             msg = _advance_to_next_point(state)
             if "indisponible" in msg:
                 return msg
 
-        X = [state["current_X"]]   # shape (1, 2)
-        y = [state["current_y"]]   # shape (1, 1)
+        X = [state["current_X"]]   # forme (1, 2)
+        y = [state["current_y"]]   # forme (1, 1)
         input_dim = len(state["current_X"])
 
-        # Sync frontend weights → backend uniquement si pas encore initialisé
+        # Synchronisation frontend -> backend si nécessaire
         try:
             net_check = requests.get(f"{API_URL}/network/weights", timeout=REQUEST_TIMEOUT_S)
             backend_exists = net_check.status_code == 200
@@ -387,14 +489,14 @@ def _run_forward_pass(state: dict) -> str:
         if not backend_exists:
             _sync_backend_from_state(state, input_dim=input_dim)
 
-        # Map UI loss name to backend string
+        # Traduction du nom de la fonction de perte
         loss_name = state.get("loss_fn", "BinaryCrossEntropy").lower()
         if "cross" in loss_name or "bce" in loss_name:
             backend_loss = "bce"
         else:
             backend_loss = "mse"
 
-        # Forward + gradient hints (no weight update)
+        # Exécution de la prédiction (forward + calcul des gradients sans mise à jour)
         pred_res = requests.post(
             f"{API_URL}/network/predict",
             json={"X": X, "y": y, "loss": backend_loss},
@@ -403,7 +505,7 @@ def _run_forward_pass(state: dict) -> str:
         pred_res.raise_for_status()
         pred_data = pred_res.json()
 
-        # Loss
+        # Loss and history update
         final_loss = _safe_float(pred_data.get("loss"), 0.0)
         state["loss"] = final_loss
         state["norm_loss"] = final_loss
@@ -411,16 +513,17 @@ def _run_forward_pass(state: dict) -> str:
         history.append(final_loss)
         state["loss_history"] = history[-40:]
 
-        # Gradient hints (weights are NOT changed)
+        # Apply received gradients to visual state
         network = pred_data.get("network", {})
         if network:
             _apply_backend_network(state, network)
 
-        # Prediction label
+        # Predicted label determination
         preds = pred_data.get("predictions", [])
         if preds and preds[0]:
             state["predicted_label"] = int(_safe_float(preds[0][0], 0.0) >= 0.5)
 
+        # Fetch global validation loss
         val_res = requests.get(f"{API_URL}/dataset/validation_loss?loss={backend_loss}", timeout=REQUEST_TIMEOUT_S)
         if val_res.ok:
             val_loss = _safe_float(val_res.json().get("val_loss"), None)
@@ -430,9 +533,9 @@ def _run_forward_pass(state: dict) -> str:
                 val_history.append(val_loss)
                 state["val_loss_history"] = val_history[-40:]
 
-        return "Forward exécuté — ajustez les poids puis relancez ▶"
+        return "Forward pass complete — adjust the weights and rerun the forward pass"
     except requests.RequestException:
-        return "Backend indisponible. Lancez le serveur FastAPI puis réessayez."
+        return "Backend unavailable. Start the FastAPI server and try again"
     except ValueError as exc:
         return str(exc)
 
@@ -460,7 +563,7 @@ def _moons_figure(state: dict) -> go.Figure:
         y = np.array(ds_data.get("y", []) or [], dtype=float)
 
         if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] < 2:
-            raise ValueError("Dataset invalide")
+            raise ValueError("Invalid dataset")
 
         if y.ndim == 2 and y.shape[1] >= 1:
             y = y[:, 0]
@@ -470,7 +573,7 @@ def _moons_figure(state: dict) -> go.Figure:
             y = np.zeros((X.shape[0],), dtype=float)
 
     except Exception:
-        # Backend indisponible ou dataset non exploitable → figure vide mais stable
+        # Backend unavailable or dataset not usable → empty but stable figure
         fig.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(10,10,20,0.6)",
@@ -698,7 +801,7 @@ def _build_weight_figure(history: list, step_idx: int):
     val_loss_val = history[step_idx].get("val_loss")
     loss_str = f"   ·   loss = {loss_val:.4f}" if loss_val is not None else ""
     val_loss_str = f"   ·   val_loss = {val_loss_val:.4f}" if val_loss_val is not None else ""
-    return fig, f"Itération {step_idx + 1} / {n}   ·   {n_layers} couche(s){loss_str}{val_loss_str}"
+    return fig, f"Iteration {step_idx + 1} / {n}   ·   {n_layers} layer(s){loss_str}{val_loss_str}"
 
 
 def register_callbacks(app):
@@ -761,7 +864,19 @@ def register_callbacks(app):
         state,
         dataset_type,
     ):
-        """Gestionnaire principal des interactions UI."""
+        """
+        Gestionnaire d'événements central (Big Callback).
+        
+        Cette fonction réagit à presque toutes les interactions utilisateur :
+        - Clic sur un neurone du graphe (sélection).
+        - Modification des poids (via boutons +/- ou saisie directe).
+        - Changement des paramètres (activation, loss).
+        - Modification de la structure du réseau (ajout/suppression de neurones/couches).
+        - Commandes d'exécution (Play/Forward, Next Point, Reset).
+        - Génération de dataset.
+
+        Elle met à jour l'état (state) global et tous les composants visuels dépendants.
+        """
         _ = (
             play_clicks,
             next_point_clicks,
@@ -780,7 +895,7 @@ def register_callbacks(app):
         state["show_gradient"] = bool(gradient_toggle)
         state["loss_fn"] = loss_fn
 
-        toast_message = "Prêt"
+        toast_message = "Ready"
         toast_class = "feedback-toast"
 
         # Gestion génération dataset
@@ -812,9 +927,9 @@ def register_callbacks(app):
                 ds_res.raise_for_status()
                 n = ds_res.json().get("n_samples", 0)
                 _advance_to_next_point(state)
-                toast_message = f"Dataset {ds_type} généré ({n} points)"
+                toast_message = f"Dataset {ds_type} generated ({n} points)"
             except requests.RequestException:
-                toast_message = "Backend indisponible. Lancez le serveur FastAPI."
+                toast_message = "Backend unavailable. Start the FastAPI server."
 
         # Gestion ajout neurone
         if isinstance(triggered_id, str) and triggered_id == "btn-add-neuron" and (add_neuron_clicks or 0) > 0:
@@ -996,24 +1111,12 @@ def register_callbacks(app):
 
         show_grad = bool(gradient_toggle)
         if show_grad and gradient is not None and isinstance(gradient, dict):
-            db_val = _safe_float(gradient.get("db"), 0.0)
-            dw_vals = gradient.get("dW", [])
-            direction = "tourner +" if db_val > 0 else "tourner −"
-            dw_str = ", ".join(f"{_safe_float(v, 0.0):.4f}" for v in dw_vals)
-            grad_html = html.Div(
-                [
-                    html.Span(f"∇b = {db_val:.4f}", style={"color": "#3498db" if db_val > 0 else "#e74c3c"}),
-                    html.Br(),
-                    html.Span(f"∇W = [{dw_str}]", style={"color": "#aaa", "fontSize": "10px", "fontFamily": "Space Mono"}),
-                    html.Br(),
-                    html.Span(direction, style={"color": "#888"}),
-                ]
-            )
+            grad_html = html.Div()
         elif show_grad:
             # Gradient enabled mais pas encore calculé
-            grad_html = html.Span("Lancez une itération\npour voir le gradient.", style={"color": "#888", "fontSize": "11px"})
+            grad_html = html.Span("Run an iteration\nto see the gradient.", style={"color": "#888", "fontSize": "11px"})
         else:
-            grad_html = html.Span("Cochez le gradient\npour voir les indications.", style={"color": "#555", "fontSize": "11px"})
+            grad_html = html.Span("Check the gradient box\nto see indications.", style={"color": "#555", "fontSize": "11px"})
 
         state["last_update"] = _now_hms()
         state["notification"] = toast_message
