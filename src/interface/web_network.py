@@ -173,7 +173,7 @@ def build_network_figure(state: dict) -> go.Figure:
                     textposition="middle center",
                     textfont=dict(size=9, color="#222", family="Space Mono"),
                     customdata=[{"layer": layer_idx, "neuron": neuron_idx}],
-                    hovertemplate=f"<b>Couche {layer_idx + 1} · Neurone {neuron_idx + 1}</b><br>Cliquer pour sélectionner<extra></extra>",
+                    hovertemplate=f"<b>Layer {layer_idx + 1} · Neuron {neuron_idx + 1}</b><br>Click to select<extra></extra>",
                     showlegend=False,
                 )
             )
