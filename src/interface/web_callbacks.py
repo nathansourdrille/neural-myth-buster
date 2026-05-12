@@ -655,6 +655,23 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
         )
     )
 
+    current_x = state.get("current_X")
+    if current_x is not None and len(current_x) >= 2:
+        fig.add_trace(
+            go.Scatter(
+                x=[current_x[0]],
+                y=[current_x[1]],
+                mode="markers",
+                marker=dict(
+                    color="#f1c40f",
+                    size=10 if is_modal else 8,
+                    line=dict(color="#ffffff", width=1.5)
+                ),
+                showlegend=False,
+                hoverinfo="skip" if not is_modal else "x+y",
+            )
+        )
+
     if is_modal:
         fig.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
@@ -1167,7 +1184,7 @@ def register_callbacks(app):
 
         loss_history_fig = _loss_history_figure(state)
 
-        if isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset"):
+        if isinstance(triggered_id, str) and triggered_id in ("btn-play", "btn-gen-dataset", "btn-next-point"):
             moons_fig = _moons_figure(state)
         else:
             moons_fig = no_update
