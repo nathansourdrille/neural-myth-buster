@@ -715,7 +715,7 @@ def _loss_history_figure(state: dict, full_history: bool = False) -> go.Figure:
         hoverinfo="skip",
     ))
     
-    if y_val:
+    if y_val and state.get("show_val_loss", True):
         fig.add_trace(go.Scatter(
             y=y_val,
             name="Val Loss",
@@ -887,6 +887,9 @@ def register_callbacks(app):
         Output("feedback-toast", "children"),
         Output("select-activation", "value"),
         Output("moons-graph", "figure"),
+        Output("val-loss-container", "className"),
+        Output("btn-toggle-val-loss", "className"),
+        Output("btn-toggle-val-loss", "title"),
         Input("network-graph", "clickData"),
         Input("btn-play", "n_clicks"),
         Input("btn-next-point", "n_clicks"),
@@ -902,6 +905,7 @@ def register_callbacks(app):
         Input("btn-add-layer", "n_clicks"),
         Input("btn-remove-layer", "n_clicks"),
         Input("btn-gen-dataset", "n_clicks"),
+        Input("btn-toggle-val-loss", "n_clicks"),
         State("store-state", "data"),
         State("select-dataset", "value"),
         prevent_initial_call=False,
@@ -922,6 +926,7 @@ def register_callbacks(app):
         add_layer_clicks,
         remove_layer_clicks,
         gen_dataset_clicks,
+        val_loss_toggle_clicks,
         state,
         dataset_type,
     ):
@@ -1179,6 +1184,13 @@ def register_callbacks(app):
         else:
             grad_html = html.Span("Check the gradient box\nto see indications.", style={"color": "#555", "fontSize": "11px"})
 
+        # Visibilité de la validation loss
+        show_val_loss = (val_loss_toggle_clicks or 0) % 2 == 0
+        state["show_val_loss"] = show_val_loss
+        val_container_class = "result-card" if show_val_loss else "result-card val-loss-hidden"
+        val_btn_class = "btn-toggle-val" if show_val_loss else "btn-toggle-val toggled-off"
+        val_btn_title = "Hide validation loss" if show_val_loss else "Show validation loss"
+
         state["last_update"] = _now_hms()
         state["notification"] = toast_message
 
@@ -1214,6 +1226,9 @@ def register_callbacks(app):
             state.get("notification", "Prêt"),
             activation,
             moons_fig,
+            val_container_class,
+            val_btn_class,
+            val_btn_title,
         )
 
     # ---- Adaptation UI selon le dataset ----
@@ -1312,30 +1327,7 @@ def register_callbacks(app):
         moons_fig = go.Figure() if is_regression else _build_moons_from_snapshot(history[idx])
         return fig, {"width": "100%"}, info, moons_fig
 
-    # Clientside callback to toggle val-loss visibility (no server roundtrip)
-    app.clientside_callback(
-        """
-        function(n_clicks) {
-            var container = document.getElementById('val-loss-container');
-            var btn = document.getElementById('btn-toggle-val-loss');
-            if (!container || !btn) { return window.dash_clientside.no_update; }
-
-            if (n_clicks % 2 === 1) {
-                container.classList.add('val-loss-hidden');
-                btn.classList.add('toggled-off');
-                btn.title = 'Show validation loss';
-            } else {
-                container.classList.remove('val-loss-hidden');
-                btn.classList.remove('toggled-off');
-                btn.title = 'Hide validation loss';
-            }
-            return window.dash_clientside.no_update;
-        }
-        """,
-        Output("btn-toggle-val-loss", "className"),
-        Input("btn-toggle-val-loss", "n_clicks"),
-        prevent_initial_call=True,
-    )
+    # Clientside callback removed — now handled by Python handle_interactions
 
     # ---- Callbacks pour la modale du Dataset ----
 

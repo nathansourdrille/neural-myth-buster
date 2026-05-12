@@ -73,7 +73,7 @@ def build_layout():
                     html.Div(
                         [
                             html.Span(
-                                "MLP · Phase 1",
+                                "v1.0",
                                 style={
                                     "fontSize": "11px",
                                     "fontFamily": "Space Mono",

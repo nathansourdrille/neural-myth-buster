@@ -45,6 +45,7 @@ DEFAULT_STATE: dict = {
     "initialized": False,
     "val_loss": None,
     "val_loss_history": [],
+    "show_val_loss": True,
 }
  
 # ---------------------------------------------------------------------------
@@ -245,4 +246,5 @@ def init_state(mlp=None) -> dict:
         "interval_ms": 900,
         "notification": "Real weights loaded.",
         "initialized": True,
+        "show_val_loss": True,
     }
