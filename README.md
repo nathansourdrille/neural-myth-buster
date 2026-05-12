@@ -18,7 +18,7 @@
 The easiest way to launch NeuralMythBuster is using Docker Compose:
 
 ```bash
-docker-compose up -d --build
+sudo docker compose up -d --build
 ```
 
 - **Web Interface**: [http://localhost:8050](http://localhost:8050)
