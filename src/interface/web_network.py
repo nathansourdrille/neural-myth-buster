@@ -248,25 +248,18 @@ def _edge_style(weight, gradient=None, show_gradient: bool = False):
     """
     Détermine le style d'une arête.
     - Si show_gradient est OFF : style simple (gris, fin).
-    - Si show_gradient est ON : épaisseur basée sur le POIDS et couleur basée sur le GRADIENT.
+    - Si show_gradient est ON : épaisseur et couleur basées sur le GRADIENT.
     """
     if not show_gradient:
         return "rgba(100, 100, 100, 0.3)", 0.8
 
-    if weight is None:
-        return "#444", 0.8
-
-    # Épaisseur basée sur le poids (structure du réseau)
-    # On utilise une échelle plus large [0.6 à 6.0] et une légère courbe pour accentuer les poids forts
-    w_intensity = min(abs(weight), 1.5) / 1.5
-    width = 0.6 + 5.4 * (w_intensity ** 1.2)
-
     if gradient is not None:
-        # Couleur basée sur le gradient (direction de l'apprentissage)
+        # Épaisseur et couleur basées sur le gradient (direction de l'apprentissage)
         g_intensity = min(abs(gradient), 1.0)
+        width = 0.6 + 5.4 * (g_intensity ** 1.2)
         if gradient > 0:
             return f"rgba(52, 152, 219, {0.4 + 0.6 * g_intensity})", width
         else:
             return f"rgba(231, 76, 60, {0.4 + 0.6 * g_intensity})", width
     else:
-        return "rgba(150, 150, 150, 0.4)", width
+        return "rgba(150, 150, 150, 0.4)", 0.8
