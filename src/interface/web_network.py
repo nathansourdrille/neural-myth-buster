@@ -254,12 +254,16 @@ def _edge_style(weight, gradient=None, show_gradient: bool = False):
         return "rgba(100, 100, 100, 0.3)", 0.8
 
     if gradient is not None:
-        # Épaisseur et couleur basées sur le gradient (direction de l'apprentissage)
+        # On utilise une échelle plus agressive (racine carrée) pour rendre les petits gradients visibles
         g_intensity = min(abs(gradient), 1.0)
-        width = 0.6 + 5.4 * (g_intensity ** 1.2)
+        width = 1.0 + 9.0 * (g_intensity ** 0.5) 
+        
+        # Opacité également amplifiée pour les petits gradients
+        opacity = 0.5 + 0.5 * (g_intensity ** 0.3)
+        
         if gradient > 0:
-            return f"rgba(52, 152, 219, {0.4 + 0.6 * g_intensity})", width
+            return f"rgba(52, 152, 219, {opacity})", width
         else:
-            return f"rgba(231, 76, 60, {0.4 + 0.6 * g_intensity})", width
+            return f"rgba(231, 76, 60, {opacity})", width
     else:
         return "rgba(150, 150, 150, 0.4)", 0.8
