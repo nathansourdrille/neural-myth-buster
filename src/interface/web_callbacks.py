@@ -578,8 +578,8 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(10,10,20,0.6)",
             margin=dict(l=0, r=0, t=0, b=0),
-            xaxis=dict(visible=False, fixedrange=True),
-            yaxis=dict(visible=False, fixedrange=True),
+            xaxis=dict(visible=False),
+            yaxis=dict(visible=False),
             showlegend=False,
         )
         return fig
@@ -677,8 +677,8 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(10,10,20,0.9)",
             margin=dict(l=40, r=40, t=40, b=40),
-            xaxis=dict(visible=True, fixedrange=False, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888")),
-            yaxis=dict(visible=True, fixedrange=False, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888"), scaleanchor="x"),
+            xaxis=dict(visible=True, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888")),
+            yaxis=dict(visible=True, gridcolor="#252545", zeroline=False, tickfont=dict(color="#888"), scaleanchor="x"),
             showlegend=False,
         )
     else:
@@ -686,8 +686,8 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(10,10,20,0.6)",
             margin=dict(l=0, r=0, t=0, b=0),
-            xaxis=dict(visible=False, fixedrange=True),
-            yaxis=dict(visible=False, fixedrange=True),
+            xaxis=dict(visible=False),
+            yaxis=dict(visible=False),
             showlegend=False,
         )
     return fig
@@ -728,8 +728,8 @@ def _loss_history_figure(state: dict, full_history: bool = False) -> go.Figure:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=4, r=4, t=4, b=4),
-        xaxis=dict(visible=False, fixedrange=True),
-        yaxis=dict(visible=False, fixedrange=True),
+        xaxis=dict(visible=False),
+        yaxis=dict(visible=False),
         showlegend=False,
         uirevision=True, # Préserve le zoom lors des mises à jour
     )
@@ -737,8 +737,8 @@ def _loss_history_figure(state: dict, full_history: bool = False) -> go.Figure:
     if full_history:
         layout_args.update(
             margin=dict(l=50, r=20, t=40, b=50),
-            xaxis=dict(visible=True, fixedrange=False, title="Iterations", gridcolor="#222", tickfont=dict(color="#888")),
-            yaxis=dict(visible=True, fixedrange=False, title="Loss", gridcolor="#222", tickfont=dict(color="#888")),
+            xaxis=dict(visible=True, title="Iterations", gridcolor="#222", tickfont=dict(color="#888")),
+            yaxis=dict(visible=True, title="Loss", gridcolor="#222", tickfont=dict(color="#888")),
             showlegend=True,
             legend=dict(font=dict(color="#ccc"), bgcolor="rgba(0,0,0,0)"),
             plot_bgcolor="rgba(10,10,20,0.4)",
@@ -790,12 +790,13 @@ def _build_moons_from_snapshot(snapshot: dict) -> go.Figure:
                 showlegend=False, hoverinfo="skip",
             ))
 
+
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(10,10,20,0.6)",
         margin=dict(l=0, r=0, t=0, b=0),
-        xaxis=dict(visible=False, fixedrange=True),
-        yaxis=dict(visible=False, fixedrange=True, scaleanchor="x"),
+        xaxis=dict(visible=False),
+        yaxis=dict(visible=False, scaleanchor="x"),
         showlegend=False,
     )
     return fig
@@ -855,8 +856,8 @@ def _build_weight_figure(history: list, step_idx: int):
         font=dict(color="#c8c8e8", family="DM Sans"),
     )
     for i in range(1, n_layers + 1):
-        fig.update_xaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
-        fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i)
+        fig.update_xaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i, fixedrange=True)
+        fig.update_yaxes(tickfont=dict(size=10, color="#aaa", family="Space Mono"), row=1, col=i, fixedrange=True)
 
     loss_val = history[step_idx].get("loss")
     val_loss_val = history[step_idx].get("val_loss")

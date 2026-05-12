@@ -312,7 +312,7 @@ def build_layout():
                                     html.Span("LOSS HISTORY", className="result-label"),
                                     dcc.Graph(
                                         id="loss-history-graph",
-                                        config={"displayModeBar": False, "staticPlot": True},
+                                        config={"displayModeBar": False, "staticPlot": False, "scrollZoom": True},
                                         style={"height": "70px"},
                                         figure=go.Figure(
                                             data=[go.Scatter(
@@ -341,7 +341,7 @@ def build_layout():
                                     html.Span("2 MOONS", id="dataset-graph-label", className="result-label"),
                                     dcc.Graph(
                                         id="moons-graph",
-                                        config={"displayModeBar": False, "staticPlot": True},
+                                        config={"displayModeBar": False, "staticPlot": False, "scrollZoom": True},
                                         style={"height": "190px", "width": "100%"},
                                         figure=go.Figure(
                                             layout=go.Layout(
@@ -439,12 +439,22 @@ def build_layout():
                             ),
                             dcc.Graph(
                                 id="weight-history-moons-graph",
-                                config={"displayModeBar": False, "staticPlot": True},
+                                config={
+                                    "displayModeBar": True,
+                                    "staticPlot": False,
+                                    "scrollZoom": True,
+                                    "modeBarButtonsToRemove": ["select2d", "lasso2d", "zoom2d", "resetScale2d"],
+                                    "displaylogo": False
+                                },
                                 style={"width": "100%", "height": "260px"},
                             ),
                             dcc.Graph(
                                 id="weight-history-graph",
-                                config={"displayModeBar": False, "staticPlot": True},
+                                config={
+                                    "displayModeBar": False,
+                                    "staticPlot": False,
+                                    "scrollZoom": False,
+                                },
                                 style={"width": "100%"},
                             ),
                         ],
