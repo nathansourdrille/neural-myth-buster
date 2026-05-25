@@ -1,12 +1,12 @@
 """
-Layout principal de l'interface Dash NeuralMythBuster.
+Main layout of the NeuralMythBuster Dash interface.
 
-Ce module définit l'arborescence des composants HTML et Dash qui constituent
-l'interface utilisateur. Il organise la page en plusieurs zones :
-- Header : Titre et informations générales.
-- Main Zone : Contenant le graphe du réseau (Plotly) et le tableau de bord (Dashboard).
-- Results Panel : Affichage des résultats (loss, labels, historique, dataset).
-- Modal : Fenêtre surgissante pour l'historique des poids.
+This module defines the tree of HTML and Dash components that make up
+the user interface. It organizes the page into several areas:
+- Header: Title and general information.
+- Main Zone: Containing the network graph (Plotly) and the dashboard.
+- Results Panel: Display of results (loss, labels, history, dataset).
+- Modal: Popup window for weight history.
 """
 
 from dash import dcc, html
@@ -22,13 +22,13 @@ except ModuleNotFoundError:
 
 def _initial_selected_neuron_data(initial_state: dict):
     """
-    Extrait les données du neurone sélectionné par défaut au démarrage.
+    Extracts data for the neuron selected by default at startup.
 
     Args:
-        initial_state (dict): L'état initial de l'application.
+        initial_state (dict): The initial state of the application.
 
     Returns:
-        tuple: (index_couche, index_neurone, liste_poids)
+        tuple: (layer_index, neuron_index, list_of_weights)
     """
     layers = initial_state.get("layers") or [{"neurons": initial_state.get("neurons", [])}]
     selected_layer = max(0, min(int(initial_state.get("selected_layer", 0)), len(layers) - 1))
@@ -41,10 +41,10 @@ def _initial_selected_neuron_data(initial_state: dict):
 
 def build_layout():
     """
-    Construit et retourne le layout complet de l'application Dash.
+    Builds and returns the complete layout of the Dash application.
 
     Returns:
-        html.Div: Le composant racine de l'interface.
+        html.Div: The root component of the interface.
     """
     initial_state = init_state()
     selected_layer, selected_neuron, selected_weights = _initial_selected_neuron_data(initial_state)
@@ -56,7 +56,7 @@ def build_layout():
 
     return html.Div(
         [
-            # Stockage de l'état côté client
+            # Client-side state storage
             dcc.Store(id="store-state", data=initial_state),
 
             # ---- Header ----
@@ -98,13 +98,13 @@ def build_layout():
                 id="header",
             ),
 
-            # ---- Zone principale : left-area + panel-results ----
+            # ---- Main Area: left-area + panel-results ----
             html.Div(
                 [
-                    # Gauche : graphe réseau + dashboard
+                    # Left: network graph + dashboard
                     html.Div(
                         [
-                            # Panneau d'affichage du réseau (Plotly)
+                            # Network display panel (Plotly)
                             html.Div(
                                 [
                                     dcc.Loading(
@@ -119,10 +119,10 @@ def build_layout():
                                 ],
                                 id="panel-network",
                             ),
-                            # Tableau de bord (Dashboard) pour l'édition du réseau
+                            # Dashboard for network editing
                             html.Div(
                                 [
-                                    # Section Neurone : réglage des poids
+                                    # Neuron Section: weight adjustment
                                     html.Div(
                                         [
                                             html.Div(
@@ -159,7 +159,7 @@ def build_layout():
                                         id="section-neuron",
                                     ),
                                     html.Div(className="dash-separator"),
-                                    # Section Layer : activation et fonctions de perte
+                                    # Layer Section: activation and loss functions
                                     html.Div(
                                         [
                                             html.Div([html.Span("LAYER", className="dash-section-label")], className="dash-section-header"),
@@ -216,7 +216,7 @@ def build_layout():
                                         id="section-layer",
                                     ),
                                     html.Div(className="dash-separator"),
-                                    # Section Aide / Gradient
+                                    # Help / Gradient Section
                                     html.Div(
                                         [
                                             html.Div([html.Span("Show gradients", className="dash-section-label")], className="dash-section-header"),
@@ -258,10 +258,10 @@ def build_layout():
                         id="left-area",
                     ),
 
-                    # Droite : panel résultats (pleine hauteur)
+                    # Right: results panel (full height)
                     html.Div(
                         [
-                            # Carte Label
+                            # Label Card
                             html.Div(
                                 [
                                     html.Span("LABEL", className="result-label"),
@@ -269,7 +269,7 @@ def build_layout():
                                 ],
                                 className="result-card",
                             ),
-                            # Carte Loss
+                            # Loss Card
                             html.Div(
                                 [
                                     html.Span("LOSS", className="result-label"),
@@ -281,7 +281,7 @@ def build_layout():
                                 ],
                                 className="result-card",
                             ),
-                            # Carte Validation Loss
+                            # Validation Loss Card
                             html.Div(
                                 [
                                     html.Div(
@@ -306,7 +306,7 @@ def build_layout():
                                 id="val-loss-container",
                                 className="result-card",
                             ),
-                            # Graphique de l'historique de la perte
+                            # Loss history graph
                             html.Div(
                                 [
                                     html.Span("LOSS HISTORY", className="result-label"),
@@ -335,7 +335,7 @@ def build_layout():
                                 id="loss-history-card",
                                 className="result-card",
                             ),
-                            # Visualisation du dataset
+                            # Dataset visualization
                             html.Div(
                                 [
                                     html.Span("2 MOONS", id="dataset-graph-label", className="result-label"),
@@ -359,20 +359,20 @@ def build_layout():
                                 className="result-card",
                                 style={"padding": "6px 4px"},
                             ),
-                            # Contrôles d'exécution (Forward, Reset, Dataset)
+                            # Execution controls (Forward, Reset, Dataset)
                             html.Div(
                                 [
                                     html.Button(
                                         [html.Span("▶", style={"fontSize": "20px"})],
                                         id="btn-play",
                                         className="btn-play",
-                                        title="Lancer un forward pass",
+                                        title="Run a forward pass",
                                     ),
                                     html.Span(
                                         "Forward",
                                         style={"fontSize": "11px", "color": "#888", "marginTop": "4px", "fontFamily": "DM Sans"},
                                     ),
-                                    html.Button("Next Point ", id="btn-next-point", className="btn-mini", title="Passer au point suivant"),
+                                    html.Button("Next Point ", id="btn-next-point", className="btn-mini", title="Go to next point"),
                                     html.Button("Reset", id="btn-reset", className="btn-mini"),
                                     html.Div(
                                         [
@@ -388,7 +388,7 @@ def build_layout():
                                                 className="dash-dropdown",
                                                 style={"width": "120px", "fontSize": "11px"},
                                             ),
-                                            html.Button("Generate", id="btn-gen-dataset", className="btn-mini", title="Générer le dataset sélectionné"),
+                                            html.Button("Generate", id="btn-gen-dataset", className="btn-mini", title="Generate the selected dataset"),
                                         ],
                                         style={"display": "flex", "gap": "4px", "alignItems": "center", "marginTop": "4px"},
                                     ),
@@ -409,7 +409,7 @@ def build_layout():
             ),
 
 
-            # ---- Modal historique des poids ----
+            # ---- Weight History Modal ----
             html.Div(
                 [
                     html.Div(
@@ -465,12 +465,12 @@ def build_layout():
                 className="weight-modal-overlay hidden",
             ),
 
-            # ---- Modal Visualisation Dataset ----
+            # ---- Dataset Visualization Modal ----
             html.Div(
                 [
                     html.Div(
                         [
-                            # Header de la modale
+                            # Modal Header
                             html.Div(
                                 [
                                     html.Div(
@@ -488,7 +488,7 @@ def build_layout():
                                 ],
                                 className="dataset-modal-header",
                             ),
-                            # Zone du graphique (remplit l'espace restant)
+                            # Graph area (fills remaining space)
                             html.Div(
                                 [
                                     dcc.Graph(
@@ -512,12 +512,12 @@ def build_layout():
                 className="dataset-modal-overlay hidden",
             ),
 
-            # ---- Modal Historique de la Perte (Loss) ----
+            # ---- Loss History Modal ----
             html.Div(
                 [
                     html.Div(
                         [
-                            # Header de la modale
+                            # Modal Header
                             html.Div(
                                 [
                                     html.Div(
@@ -535,7 +535,7 @@ def build_layout():
                                 ],
                                 className="dataset-modal-header",
                             ),
-                            # Zone du graphique
+                            # Graph area
                             html.Div(
                                 [
                                     dcc.Graph(

@@ -1,11 +1,11 @@
 """
-Callbacks Dash de NeuralMythBuster.
+NeuralMythBuster Dash Callbacks.
 
-Ce module contient toute la logique interactive de l'interface web.
-Il gère :
-- La communication avec le backend FastAPI (synchronisation, prédictions, modifications).
-- Les interactions utilisateur (clics sur le graphe, boutons, sliders).
-- La mise à jour de l'état (state) de l'application et des composants visuels.
+This module contains all the interactive logic of the web interface.
+It handles:
+- Communication with the FastAPI backend (synchronization, predictions, modifications).
+- User interactions (clicks on the graph, buttons, sliders).
+- Updating the application state and visual components.
 """
 
 import json
@@ -282,7 +282,7 @@ def _sync_backend_from_state(state: dict, input_dim: int | None = None):
     """
     layers = _get_layers(state)
     if not layers or not layers[0].get("neurons"):
-        raise ValueError("Aucune couche/neurone à synchroniser.")
+        raise ValueError("No layer/neuron to synchronize.")
 
     specs = _build_backend_specs(state, input_dim=input_dim)
     create_res = requests.post(
@@ -442,7 +442,7 @@ def _advance_to_next_point(state: dict) -> str:
         state["current_y"] = sample["y"]       # list[float], e.g. [0.0] or [1.0]
         state["label"] = int(_safe_float(sample["y"][0], 0.0))
 
-        # Réinitialisation des gradients sur chaque neurone pour un nouvel affichage
+        # Resetting gradients on each neuron for a new display
         for layer in _get_layers(state):
             for neuron in layer.get("neurons", []):
                 neuron["gradient"] = None
@@ -470,7 +470,7 @@ def _run_forward_pass(state: dict) -> str:
         return "No network found. Please add at least one layer with neurons."
 
     try:
-        # Récupération automatique du premier échantillon si aucun n'est chargé
+        # Automatic retrieval of first sample if none is loaded
         if state.get("current_X") is None:
             msg = _advance_to_next_point(state)
             if "indisponible" in msg:
@@ -480,7 +480,7 @@ def _run_forward_pass(state: dict) -> str:
         y = [state["current_y"]]   # forme (1, 1)
         input_dim = len(state["current_X"])
 
-        # Synchronisation frontend -> backend si nécessaire
+        # Frontend -> backend synchronization if needed
         try:
             net_check = requests.get(f"{API_URL}/network/weights", timeout=REQUEST_TIMEOUT_S)
             backend_exists = net_check.status_code == 200
@@ -489,14 +489,14 @@ def _run_forward_pass(state: dict) -> str:
         if not backend_exists:
             _sync_backend_from_state(state, input_dim=input_dim)
 
-        # Traduction du nom de la fonction de perte
+        # Translation of loss function name
         loss_name = state.get("loss_fn", "BinaryCrossEntropy").lower()
         if "cross" in loss_name or "bce" in loss_name:
             backend_loss = "bce"
         else:
             backend_loss = "mse"
 
-        # Exécution de la prédiction (forward + calcul des gradients sans mise à jour)
+        # Prediction execution (forward + gradient calculation without update)
         pred_res = requests.post(
             f"{API_URL}/network/predict",
             json={"X": X, "y": y, "loss": backend_loss},
@@ -546,7 +546,7 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
 
     fig = go.Figure()
 
-    # 1) Récupère le dataset depuis le backend (et le crée au besoin)
+    # 1) Retrieve dataset from backend (and create if needed)
     try:
         ds_res = requests.get(f"{API_URL}/dataset", timeout=REQUEST_TIMEOUT_S)
         if ds_res.status_code == 404:
@@ -584,7 +584,7 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
         )
         return fig
 
-    # 2) Frontière de décision via /network/predict (optionnelle)
+    # 2) Decision boundary via /network/predict (optional)
     try:
         x_pad = 0.3
         y_pad = 0.3
@@ -630,7 +630,7 @@ def _moons_figure(state: dict, is_modal: bool = False) -> go.Figure:
     except Exception:
         pass
 
-    # 3) Points du dataset (toujours affichés si dataset récupéré)
+    # 3) Dataset points (always displayed if dataset retrieved)
     mask0 = y < 0.5
     mask1 = ~mask0
 
@@ -818,7 +818,7 @@ def _build_weight_figure(history: list, step_idx: int):
 
     fig = make_subplots(
         rows=1, cols=n_layers,
-        subplot_titles=[f"Couche {i + 1}" for i in range(n_layers)],
+        subplot_titles=[f"Layer {i + 1}" for i in range(n_layers)],
         horizontal_spacing=0.08,
     )
     for col_idx, layer in enumerate(layers_data):

@@ -25,7 +25,7 @@ body {
     height: 46px;
 }
 
-/* Zone principale : left-area (réseau + dashboard) + panel-results pleine hauteur */
+/* Main Area : left-area (network + dashboard) + full height panel-results */
 #content-area {
     display: flex;
     flex-direction: row;
@@ -408,7 +408,7 @@ body {
 ::-webkit-scrollbar-track { background: #111; }
 ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
 
-/* ---- Modal historique des poids ---- */
+/* ---- Weight history modal ---- */
 .weight-modal-overlay {
     position: fixed;
     top: 0; left: 0;
@@ -554,7 +554,7 @@ body {
     }
 }
 
-/* Visualisation des poids dans l'architecture */
+/* Weights visualization in architecture */
 .weight-visualizer {
     display: flex;
     gap: 8px;

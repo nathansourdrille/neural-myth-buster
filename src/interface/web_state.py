@@ -12,7 +12,7 @@ Structure de l'état :
 """
  
 # ---------------------------------------------------------------------------
-# Valeurs de référence
+# Reference values
 # ---------------------------------------------------------------------------
  
 ACTIVATION_OPTIONS = ["sigmoid", "relu", "tanh"]
@@ -22,26 +22,26 @@ DEFAULT_ACTIVATION = "sigmoid"
 DEFAULT_LOSS = "BinaryCrossEntropy"
  
 # ---------------------------------------------------------------------------
-# DEFAULT_STATE — état vierge, aucun réseau construit
+# DEFAULT_STATE — blank state, no network built
 # ---------------------------------------------------------------------------
  
 DEFAULT_STATE: dict = {
-    # Données réseau (vides au démarrage)
+    # Network data (empty at startup)
     "label": None,
     "loss": None,
     "norm_loss": None,
-    "loss_history": [],          # Historique vide
-    "layers": [],                # Aucune couche
-    # Sélection UI
+    "loss_history": [],          # Empty history
+    "layers": [],                # No layer
+    # UI Selection
     "selected_layer": 0,
     "selected_neuron": 0,
-    # Paramètres globaux
+    # Global parameters
     "loss_fn": DEFAULT_LOSS,
     "show_gradient": False,
     "auto_run": False,
     "interval_ms": 900,
     "notification": "No network. Configure your MLP below.",
-    # Indicateur : le réseau est-il initialisé ?
+    # Indicator: is network initialized?
     "initialized": False,
     "val_loss": None,
     "val_loss_history": [],
@@ -49,8 +49,8 @@ DEFAULT_STATE: dict = {
 }
  
 # ---------------------------------------------------------------------------
-# MOCK_STATE — état de démonstration (développement)
-# Chaque layer possède son propre champ "activation"
+# MOCK_STATE — demo state (development)
+# Each layer has its own "activation" field
 # ---------------------------------------------------------------------------
  
 MOCK_STATE: dict = {
@@ -61,7 +61,7 @@ MOCK_STATE: dict = {
     "layers": [
         {
             "id": 0,
-            "activation": "sigmoid",          # activation propre à cette couche
+            "activation": "sigmoid",          # activation specific to this layer
             "neurons": [
                 {"id": 0, "weights": [0.62], "bias": 0.1,  "gradient": None},
                 {"id": 1, "weights": [1.20], "bias": -0.3, "gradient": None},
@@ -71,7 +71,7 @@ MOCK_STATE: dict = {
         },
         {
             "id": 1,
-            "activation": "relu",             # activation différente par couche
+            "activation": "relu",             # different activation per layer
             "neurons": [
                 {"id": 0, "weights": [0.5, -0.2, 0.8, 0.1], "bias": 0.0, "gradient": None},
                 {"id": 1, "weights": [-0.3, 0.9, 0.4, 0.2], "bias": 0.1, "gradient": None},
@@ -90,19 +90,19 @@ MOCK_STATE: dict = {
  
  
 # ---------------------------------------------------------------------------
-# Helpers — construction de l'état depuis un objet back-end
+# Helpers — building state from a backend object
 # ---------------------------------------------------------------------------
  
 def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
     """
-    Convertit un objet NeuralLayer en dictionnaire compatible avec le state UI.
+    Converts a NeuralLayer object into a dictionary compatible with UI state.
 
     Args:
-        layer_obj: L'objet couche du backend (NeuralLayer).
-        layer_idx (int): L'index de la couche.
+        layer_obj: The backend layer object (NeuralLayer).
+        layer_idx (int): The index of the layer.
 
     Returns:
-        dict: Un dictionnaire représentant la couche pour le frontend.
+        dict: A dictionary representing the layer for the frontend.
     """
     activation_name = DEFAULT_ACTIVATION
     if hasattr(layer_obj, "activation") and layer_obj.activation is not None:
@@ -133,18 +133,18 @@ def _layer_to_dict(layer_obj, layer_idx: int) -> dict:
  
 def make_mlp_state(mlp) -> dict:
     """
-    Construit un état UI complet à partir d'un MultipleLayerPerceptron.
+    Builds a complete UI state from a MultipleLayerPerceptron.
     
-    Le MLP est supposé exposer :
+    The MLP is assumed to expose:
       - mlp.layers  : list[NeuralLayer]
-      - mlp.loss_function : objet Loss (optionnel)
-      - mlp.loss_history  : list[float] (optionnel)
+      - mlp.loss_function : Loss object (optional)
+      - mlp.loss_history  : list[float] (optional)
 
     Args:
-        mlp: L'objet MLP du backend.
+        mlp: The backend MLP object.
 
     Returns:
-        dict: L'état complet prêt pour l'interface Dash.
+        dict: The complete state ready for the Dash interface.
     """
     layers_dict = []
     layer_list = getattr(mlp, "layers", None) or [getattr(mlp, "hidden", None)]
@@ -175,37 +175,37 @@ def make_mlp_state(mlp) -> dict:
  
  
 # ---------------------------------------------------------------------------
-# init_state — point d'entrée au démarrage de l'application
+# init_state — entry point on application startup
 # ---------------------------------------------------------------------------
  
 def init_state(mlp=None) -> dict:
     """
-    Retourne l'état initial de l'application.
+    Returns the initial application state.
     
-    - Si un objet MLP est fourni : construit le state depuis cet objet.
-    - Sinon : tente de récupérer le MLP existant via le state_manager ou en crée un par défaut.
-      Cette approche permet d'avoir un réseau fonctionnel même sans backend externe immédiat.
+    - If an MLP object is provided: builds state from this object.
+    - Otherwise: tries to retrieve existing MLP via state_manager or creates a default one.
+      This approach allows having a functional network even without an immediate external backend.
 
     Args:
-        mlp: Objet MLP optionnel.
+        mlp: Optional MLP object.
 
     Returns:
-        dict: L'état initial pour Dash.
+        dict: Initial state for Dash.
     """
     if mlp is not None:
         return make_mlp_state(mlp)
  
-    # Créer le réseau directement en mémoire (même processus que le backend)
-    # Note : ces imports sont faits ici pour éviter les circularités au démarrage.
+    # Create network directly in memory (same process as backend)
+    # Note: these imports are done here to avoid circular dependencies at startup.
     from src.backend.nn_core import DenseLayerVectorized, MultiLayerPerceptron, Sigmoid, ReLU
     from src.backend.state_manager import set_mlp, get_mlp
  
-    # Réutiliser le MLP existant s'il y en a déjà un
+    # Reuse existing MLP if there is one
     existing = get_mlp()
     if existing is not None:
         new_mlp = existing
     else:
-        # Configuration par défaut du réseau (2 entrées, couches cachées de 4 et 2, 1 sortie)
+        # Default network configuration (2 inputs, hidden layers of 4 and 2, 1 output)
         default_layers = [
             DenseLayerVectorized(n_in=2, n_out=4, activation=Sigmoid()),
             DenseLayerVectorized(n_in=4, n_out=2, activation=Sigmoid()),
@@ -214,7 +214,7 @@ def init_state(mlp=None) -> dict:
         new_mlp = MultiLayerPerceptron(default_layers)
         set_mlp(new_mlp)
  
-    # Construire le state UI depuis l'objet MLP réel
+    # Build UI state from actual MLP object
     layers = []
     for i, layer_obj in enumerate(new_mlp.layers):
         layer_dict = layer_obj.to_dict()

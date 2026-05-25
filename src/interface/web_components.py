@@ -1,9 +1,9 @@
 """
-Composants réutilisables pour l'interface web NeuralMythBuster.
+Reusable components for the NeuralMythBuster web interface.
 
-Ce module contient des fonctions qui retournent des composants Dash (html, dcc) 
-prêts à être utilisés dans le layout. Ces composants incluent les lignes de réglage 
-des poids et les badges d'affichage de la perte (loss).
+This module contains functions that return Dash components (html, dcc)
+ready to be used in the layout. These components include weight adjustment
+rows and loss display badges.
 """
 
 from dash import dcc, html
@@ -11,16 +11,16 @@ from dash import dcc, html
 
 def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: bool = False):
     """
-    Génère une ligne de réglage pour un poids : [Label] [Bouton -] [Input] [Bouton +].
+    Generates an adjustment row for a weight: [Label] [Button -] [Input] [Button +].
 
     Args:
-        idx (int): L'index du poids/neurone d'entrée.
-        value (float): La valeur actuelle du poids.
-        gradient (float, optional): La valeur du gradient associé. Defaults to None.
-        show_grad (bool, optional): Indicateur pour afficher le gradient. Defaults to False.
+        idx (int): The index of the input weight/neuron.
+        value (float): The current value of the weight.
+        gradient (float, optional): The associated gradient value. Defaults to None.
+        show_grad (bool, optional): Indicator to show the gradient. Defaults to False.
 
     Returns:
-        html.Div: Le composant Dash représentant la ligne.
+        html.Div: The Dash component representing the row.
     """
 
     bg = "#1e1e2e"
@@ -28,13 +28,13 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
     text_color = "#e0e0e0"
     grad_indicator = None
 
-    # Style dynamique basé sur le gradient
+    # Dynamic style based on the gradient
     if show_grad and gradient is not None:
         if gradient > 0:
-            border = "#3498db" # Bleu pour gradient positif
+            border = "#3498db" # Blue for positive gradient
             text_color = "#80d4ff"
         else:
-            border = "#e74c3c" # Rouge pour gradient négatif
+            border = "#e74c3c" # Red for negative gradient
             text_color = "#ff8a80"
 
         led_color = "#3498db" if gradient > 0 else "#e74c3c"
@@ -64,11 +64,11 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
     return html.Div(
         [
             input_label,
-            # Bouton de décrémentation
+            # Decrement button
             html.Button("−", id={"type": "btn-minus", "index": idx}, n_clicks=0, className="btn-weight-adj"),
             html.Div(
                 [
-                    # Champ de saisie numérique
+                    # Numeric input field
                     dcc.Input(
                         id={"type": "weight-input", "index": idx},
                         type="number",
@@ -100,7 +100,7 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
                     "gap": "2px",
                 },
             ),
-            # Bouton d'incrémentation
+            # Increment button
             html.Button("+", id={"type": "btn-plus", "index": idx}, n_clicks=0, className="btn-weight-adj"),
         ],
         style={"display": "flex", "alignItems": "center", "gap": "6px", "marginBottom": "6px"},
@@ -109,18 +109,18 @@ def make_weight_row(idx: int, value: float, gradient: float = None, show_grad: b
 
 def make_loss_badge(norm_loss: float) -> html.Div:
     """
-    Génère un badge coloré affichant la valeur de la perte (loss) et une appréciation textuelle.
+    Generates a colored badge displaying the loss value and a textual assessment.
 
     Args:
-        norm_loss (float): La valeur de la perte normalisée.
+        norm_loss (float): The normalized loss value.
 
     Returns:
-        html.Div: Le composant Dash représentant le badge.
+        html.Div: The Dash component representing the badge.
     """
     if norm_loss is None:
         norm_loss = 0.0
     
-    # Choix de la couleur et de l'étiquette en fonction de la perte
+    # Color and label choice based on the loss
     if norm_loss < 0.01:
         color, bg = "#2ecc71", "#0d2a1a"
         grade = "Excellent"
